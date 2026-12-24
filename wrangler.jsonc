@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "agenda",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./worker/index.ts",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/fotos/*", "/workshops/*"]
+  },
+  // Um banco por barbearia: troque o database_id depois de `wrangler d1 create`. O preview_database_id é a demonstração deste computador: não mexa.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "guerreiro", "database_id": "358be1d1-022a-4651-8e08-6a5f68aed6c8", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "db/migrations" }
+  ],
+  // A cada 15 minutos, envia os lembretes e apaga os códigos usados e os acessos vencidos.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // Guarda os erros, sem registrar cada visita: o registro da Cloudflare teria o endereço de internet do cliente.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // Os segredos (RESEND_SEGREDO, TURNSTILE_SEGREDO e AVISOS_SEGREDO) vão em `wrangler secret put`, nunca aqui.
+  "vars": {
+    "REMETENTE": "Guerreiro Barbershop <onboarding@resend.dev>", // quem assina o código de acesso. Este é o endereço de teste do Resend; no site de verdade, use um do domínio confirmado nele
+    "TURNSTILE_CHAVE": "0x4AAAAAAG_jws6jS7S8IVtB", // vazio desliga a verificação antirrobô
+    "AVISOS_CHAVE": "BF8fLjL4TG-zl99zQFh0Q9u1X8UMJvXuTW2KkGnAaESQLyADB1Eq5iomL9FPmMmeu8Km9Qc8rzaewIZyBtbhHIU" // `npm run chaves`; vazio desliga o lembrete
+  }
+}

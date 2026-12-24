@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@import "@fontsource/bebas-neue/latin-400.css";
+
+/* Os nomes valem nos dois temas: `fundo` é a página, `chapa` o cartão, `tinta` o texto. */
+@theme {
+  --color-fundo: #101113;
+  --color-chapa: #191a1d;
+  --color-tinta: #f3f1ec;
+  --color-cinza: #a9a8a4;
+  --color-linha: rgb(255 255 255 / 0.12);
+  --color-vermelho: #e3262d;
+  --color-marinho: #2f55a0;
+  --color-ouro: #f0a92b;
+  --color-bom: #4cc35e;
+  --color-ruim: #ff8080;
+  --font-titulo: "Bebas Neue", Impact, sans-serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  --lg-fill: #e3262d;
+  --lg-on: #e3262d;
+  --lg-destructive: #c01c23;
+  --lg-placeholder: color-mix(in srgb, var(--color-tinta) 68%, transparent);
+  color-scheme: dark;
+}
+:root[data-theme="light"], .invertido {
+  --color-fundo: #f3f4f6;
+  --color-chapa: #ffffff;
+  --color-tinta: #16171a;
+  --color-cinza: #575a61;
+  --color-linha: rgb(22 23 26 / 0.14);
+  --color-ouro: #b96a00;
+  --color-bom: #14752a;
+  --color-ruim: #c01c23;
+  color-scheme: light;
+}
+/* Uma faixa da página no tema contrário ao da tela, para separar assuntos. */
+:root[data-theme="light"] .invertido {
+  --color-fundo: #16171a;
+  --color-chapa: #212226;
+  --color-tinta: #f3f1ec;
+  --color-cinza: #a9a8a4;
+  --color-linha: rgb(255 255 255 / 0.16);
+  --color-ouro: #f0a92b;
+  color-scheme: dark;
+}
+
+@layer base {
+  /* As margens são o recorte da tela do iPhone deitado. */
+  body { @apply bg-fundo text-tinta font-sans antialiased; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  h1, h2, h3 { @apply font-titulo tracking-wide text-balance; }
+  h2 { @apply text-4xl sm:text-5xl leading-none; }
+  h3 { @apply text-2xl leading-none; }
+  .lg-dialog-title { @apply font-sans tracking-normal; } /* a fonte de cartaz fica ilegível no tamanho do Glisse */
+  button, a, input, select, textarea { @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta; }
+  button:not(:disabled) { cursor: pointer; }
+  a, button, label, summary { touch-action: manipulation; } /* no iPhone, dois toques seguidos (nas setas da semana, por exemplo) dão zoom */
+  /* A rolagem padrão do navegador, só mais fina e em cinza claro. */
+  :root { scrollbar-color: #b9bcc2 transparent; }
+  * { scrollbar-width: thin; }
+}
+
+@layer components {
+  .cartao { @apply rounded-2xl border border-linha bg-chapa p-4 sm:p-5; }
+  .acao { @apply min-h-9 rounded-full border border-linha px-3.5 text-sm font-medium transition hover:bg-tinta/10 active:scale-95 disabled:opacity-50 disabled:active:scale-100; }
+  .tabela { @apply w-full text-left text-sm; }
+  .tabela th { @apply border-b border-linha px-2 py-2 font-medium whitespace-nowrap text-cinza; }
+  .tabela td { @apply border-b border-linha/60 px-2 py-2.5; }
+  .tabela tbody tr { @apply transition-colors hover:bg-tinta/5; }
+  .num { @apply text-right tabular-nums whitespace-nowrap; }
+  /* Cinco estrelas preenchidas até a nota, com casas decimais. */
+  .estrelas {
+    @apply bg-clip-text leading-none tracking-wider whitespace-nowrap text-transparent;
+    background-image: linear-gradient(90deg, var(--color-ouro) calc(var(--nota) * 20%), color-mix(in srgb, var(--color-tinta) 25%, transparent) 0);
+  }
+  .estrelas::before { content: "★★★★★"; }
+}
+
+/* Capa da página inicial: a altura exata da tela, com a maior logo que couber. --l é a largura da logo, --t o corpo do título e --pe a soma das partes
+   de altura fixa. O título (3 linhas) começa onde a diagonal já passou dele: topo + 1.294 da logo - metade da tela + 3.5 do corpo. */
+.capa {
+  --topo: 3.5rem;
+  --pe: 23.25rem;
+  --meio: min(50vw, 36rem);
+  --teto: min(20rem, 68vw);
+  --t: clamp(1.9rem, 4.7svh, 3.25rem);
+  --l: clamp(8rem, (100svh + var(--meio) - 6.14 * var(--t) - var(--pe)) / 1.294, var(--teto));
+  min-height: 100svh;
+}
+@media (width >= 48rem) { .capa { --topo: 4.75rem; --pe: 29.25rem; --teto: 26rem; --t: min(6rem, 6.6svh); } }
+/* Mais larga que alta: o texto de apresentação desce para baixo da capa, para a logo não encostar no botão. */
+@media (48rem <= width < 64rem) and (height < 56rem) {
+  .capa { --pe: 23.5rem; --teto: calc((100svh - 21.25rem) / 1.139); }
+  .capa p { display: none; }
+  .capa + p { display: block; }
+}
+@media (width >= 64rem) { .capa { --pe: 16.25rem; --teto: min(46rem, 42vw, (100svh + var(--meio) - 42.75rem) / 1.294); --t: min(6.75rem, 10svh); } }
+/* Tela baixa e estreita: só a logo, o título e o botão. */
+@media (width < 64rem) and (height < 37.5rem) {
+  .capa { --pe: 15rem; --teto: min(68vw, (100svh - 13rem) / 1.139); }
+  .capa .vagas { display: none; }
+}
+/* Celular deitado: o título e o botão ficam ao lado da logo. */
+@media (width < 64rem) and (height < 30rem) {
+  .capa { --t: 1.6rem; --l: clamp(8rem, (100svh - 9rem) / 1.139, 15rem); }
+  .capa > div:not(.fachada) > div { max-width: calc(50% - var(--l) / 2 - 1rem); }
+}
+
+/* Na agenda: fora do expediente e bloqueios ficam riscados, e há um traço por hora. */
+.fechado { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-tinta) 9%, transparent) 0 1px, transparent 0 8px); }
+.horas { background-image: repeating-linear-gradient(var(--color-linha) 0 1px, transparent 0 var(--hora)); }
+
+/* Losango com as faixas da logo. O bloco se repete a cada 20px medidos na diagonal, que são 28.284px na vertical. */
+.poste {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: repeating-linear-gradient(45deg, var(--color-marinho) 0 7px, var(--color-chapa) 0 10px, var(--color-vermelho) 0 17px, var(--color-chapa) 0 20px) 0 0 / 28.284px 28.284px;
+}
+@keyframes poste {
+  to { background-position: 0 -28.284px; }
+}
+
+/* O menu passa por cima de tudo: mais fechado que o vidro padrão para dar leitura, e cabe inteiro em 320 px. */
+:root nav .lg-tab-bar, .conta { --lg-field-glass: color-mix(in srgb, var(--color-chapa) 85%, transparent); }
+/* Refazer o desfoque a cada quadro trava a abertura da página inicial no celular: ele espera a capa parar. */
+:root:has(.fachada) .lg-glass:not(#menu-da-conta, [role="status"] *) { animation: abertura 2.2s; }
+@keyframes abertura { from, to { backdrop-filter: none; } }
+/* Preparar o vidro do menu pela primeira vez congela a tela por quase meio segundo: quem abre pela capa vê o menu entrar depois dela. */
+@media (prefers-reduced-motion: no-preference) { .entra-depois { animation: entra-depois 2.4s; } }
+@keyframes entra-depois { from, 80% { visibility: hidden; opacity: 0; } }
+#menu-da-conta { --lg-glass: color-mix(in srgb, var(--color-chapa) 74%, transparent); }
+:root nav .lg-tab-bar { --lg-tab-width: min(72px, calc((100vw - 32px) / 5)); }
+
+/* No celular o vidro é mais leve: só desfoque e cor, sem a distorção da borda, que é refeita a cada passo da rolagem. Nos botões opacos da página ele nem aparece. */
+@media (width < 48rem) {
+  :root nav .lg-tab-bar, .conta { --lg-field-glass: color-mix(in srgb, var(--color-chapa) 68%, transparent); }
+  :root nav .lg-tab-bar-glass, :root .conta .lg-button { -webkit-backdrop-filter: blur(12px) saturate(1.7); backdrop-filter: blur(12px) saturate(1.7); }
+  :root #conteudo .lg-button { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Com o teclado do celular aberto, o menu subiria para cima do campo que está sendo preenchido. */
+@media (width < 48rem) { :root:has(#conteudo :is(input:not([type="checkbox"], [type="radio"]), textarea):focus) nav[aria-label="Principal"] { visibility: hidden; } }
+
+/* A barra do pedido, em Agendar, fica por cima do pé da página: a página ganha essa folga e a bolinha do WhatsApp sobe junto. */
+:root:has(.barra-pedido) { --folga: 7rem; }
+
+/* Botão da conta. O nome recolhe ao rolar e sobra a bolinha. */
+:root .conta .lg-button {
+  gap: 0;
+  width: auto;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 13px;
+  border-radius: 24px;
+}
+.conta .lg-button > svg { width: 22px; height: 22px; }
+.conta-nome {
+  max-width: 96px;
+  overflow: hidden;
+  padding: 0 4px 0 8px;
+  white-space: nowrap;
+  transition: max-width 0.3s ease, padding 0.3s ease, opacity 0.2s ease;
+}
+.conta[data-bolinha] .conta-nome { max-width: 0; padding: 0; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .conta-nome { transition: none; }
+}
+
+/* A troca de tema desenha o próprio movimento (src/tema.ts): sem isto o navegador esmaece as duas telas por cima dele. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* .sr-only é absoluto: sem isto, escapa da área de rolagem e alarga a página no celular. */
+.overflow-x-auto {
+  position: relative;
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <rect width="1600" height="1000" fill="#eceef1"/>
+  <g transform="translate(1130 430) rotate(45)">
+    <rect x="-1500" y="-236" width="3000" height="104" fill="#2f55a0"/>
+    <rect x="-1500" y="-104" width="3000" height="104" fill="#ffffff"/>
+    <rect x="-1500" y="28" width="3000" height="104" fill="#e3262d"/>
+    <rect x="-1500" y="330" width="3000" height="16" fill="#2f55a0"/>
+    <rect x="-1500" y="360" width="3000" height="16" fill="#ffffff"/>
+    <rect x="-1500" y="390" width="3000" height="16" fill="#e3262d"/>
+  </g>
+</svg>

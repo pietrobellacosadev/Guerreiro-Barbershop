@@ -1,0 +1,8 @@
+node_modules
+dist
+.wrangler
+db/demo/demo.sql
+.dev.vars
+.env*
+copia*.sql
+.claude
