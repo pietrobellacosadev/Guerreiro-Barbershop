@@ -38,7 +38,12 @@ export function Entrar() {
   const [params] = useSearchParams();
   const acao = useAcao();
   const [salvo] = useState(pedidoSalvo);
-  const [etapa, setEtapa] = useState<"email" | "codigo" | "cadastro">(salvo ? "codigo" : "email");
+  const pedida = params.get("volta") ?? "";
+  const volta = /^\/(?![/\\])[^\t\n\r]*$/.test(pedida) ? pedida : ""; // só caminhos deste site; o navegador apaga tab e quebra de linha, e "/<tab>/x" viraria "//x"
+  const motivo = volta.startsWith("/agendar") ? "agendar" : volta.startsWith("/workshops") ? "se inscrever" : "";
+  const inicio = motivo && !state?.acabou ? "convite" : "email"; // quem só perdeu o acesso já tem conta
+  const [etapa, setEtapa] = useState<"convite" | "email" | "codigo" | "cadastro">(salvo ? "codigo" : inicio);
+  const [nova, setNova] = useState<boolean>(); // o que a pessoa respondeu no convite; muda só os textos, porque o código serve para os dois
   const [email, setEmail] = useState(salvo?.email ?? "");
   const [pedido, setPedido] = useState(salvo?.pedido ?? "");
   const [codigo, setCodigo] = useState("");
@@ -49,8 +54,6 @@ export function Entrar() {
   const desafio = useRef<HTMLDivElement>(null);
   const [digitado, setDigitado] = useState<Partial<Conta>>(); // a ficha sobrevive a pedir outro código
 
-  const pedida = params.get("volta") ?? "";
-  const volta = /^\/(?![/\\])[^\t\n\r]*$/.test(pedida) ? pedida : ""; // só caminhos deste site; o navegador apaga tab e quebra de linha, e "/<tab>/x" viraria "//x"
   if (conta) {
     const equipe = conta.papel !== "cliente";
     return <Navigate to={volta && volta.startsWith("/painel") === equipe ? volta : equipe ? "/painel" : "/conta"} replace />;
@@ -102,15 +105,26 @@ export function Entrar() {
         {loja.slogan && <m.p {...surge(0)} className="absolute bottom-10 left-4 max-w-56 font-titulo leading-[0.9] max-lg:hidden xl:left-[max(2.5rem,calc(50vw-35rem))]" style={{ fontSize: `calc(3rem / ${aperto(loja.slogan)})` }}>{loja.slogan}</m.p>}
       </div>
       <m.form
-        key={etapa} initial={etapa === "email" ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} onSubmit={enviar}
+        key={etapa} initial={etapa === inicio ? false : { opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} onSubmit={enviar}
         className="mx-auto grid w-full max-w-md grid-cols-1 content-center gap-5 px-4 pt-8 lg:pt-24 lg:pb-12"
       >
+        {etapa === "convite" && (
+          <>
+            <h1 className="text-5xl leading-none sm:text-6xl">Entre para {motivo}</h1>
+            <p className="text-balance text-cinza">Com a sua conta, a barbearia sabe quem vem e você acompanha tudo por aqui. Primeira vez? Crie a sua, sem senha.</p>
+            <div className="grid gap-3">
+              <Button type="button" variant="filled" size="lg" className="min-h-12" onClick={() => (setNova(false), setEtapa("email"))}>Já tenho conta</Button>
+              <Button type="button" size="lg" className="min-h-12" onClick={() => (setNova(true), setEtapa("email"))}>Criar conta</Button>
+            </div>
+          </>
+        )}
+
         {etapa === "email" && (
           <>
-            <h1 className="text-5xl leading-none sm:text-6xl">Entrar ou criar conta</h1>
+            <h1 className="text-5xl leading-none sm:text-6xl">{nova === undefined ? "Entrar ou criar conta" : nova ? "Criar conta" : "Entrar"}</h1>
             {state?.acabou && <p role="alert" className="rounded-xl border border-linha bg-tinta/5 px-3 py-2 text-sm">Seu acesso terminou. Entre de novo.</p>}
-            <p className="text-balance text-cinza">{volta.startsWith("/agendar") ? "Para agendar, você precisa de uma conta. " : volta.startsWith("/workshops") ? "Para se inscrever, você precisa de uma conta. " : ""}Digite seu e-mail e enviamos um código. Não precisa de senha.</p>
-            <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="email" required value={email} onValueChange={setEmail} />
+            <p className="text-balance text-cinza">{nova ? "Primeiro, confirme seu e-mail com um código. Depois é só completar seus dados." : "Digite seu e-mail e enviamos um código. Não precisa de senha."}</p>
+            <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="email" required autoFocus={nova !== undefined} value={email} onValueChange={setEmail} />
             <Erro>{acao.erro}</Erro>
             {duvida && duvida === email ? (
               <div role="alert" className="cartao grid gap-3">
@@ -122,19 +136,20 @@ export function Entrar() {
               </div>
             ) : <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>Receber código</Button>}
             <p className="text-sm text-cinza">Veja o que guardamos na <Link to="/privacidade" className="underline underline-offset-4">política de privacidade</Link>.</p>
-            {import.meta.env.DEV && (
-              <section aria-labelledby="t-demo" className="mt-4 border-t border-linha pt-5">
-                <h2 id="t-demo" className="font-sans! text-sm! font-medium tracking-normal!">Acesso rápido da demonstração</h2>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  {DEMO.map(([nome, quem, icone]) => (
-                    <button key={quem} type="button" className="acao flex min-h-12 items-center gap-2.5 rounded-xl" disabled={acao.ocupado} onClick={() => entrarComo(quem)}>
-                      <Icone nome={icone} className="size-5 text-vermelho" />{nome}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
+            {inicio === "convite" && <p className="text-sm"><button type="button" className={LINK} disabled={acao.ocupado} onClick={() => (acao.setErro(""), setDuvida(""), setEtapa("convite"))}>Voltar</button></p>}
           </>
+        )}
+        {(etapa === "convite" || etapa === "email") && import.meta.env.DEV && (
+          <section aria-labelledby="t-demo" className="mt-4 border-t border-linha pt-5">
+            <h2 id="t-demo" className="font-sans! text-sm! font-medium tracking-normal!">Acesso rápido da demonstração</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {DEMO.map(([nome, quem, icone]) => (
+                <button key={quem} type="button" className="acao flex min-h-12 items-center gap-2.5 rounded-xl" disabled={acao.ocupado} onClick={() => entrarComo(quem)}>
+                  <Icone nome={icone} className="size-5 text-vermelho" />{nome}
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {etapa === "codigo" && (
