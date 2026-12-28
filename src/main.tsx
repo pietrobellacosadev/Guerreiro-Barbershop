@@ -33,7 +33,7 @@ function App() {
   const loja = useApi<Loja>("/loja", 600_000); // preço ou serviço mudado chega a quem está com a página aberta
   const conta = useApi<Conta | null>("/eu");
   const { recarregar, dados: eu } = conta;
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const ir = useNavigate();
   useEffect(() => {
     const venceu = async () => {
@@ -61,7 +61,7 @@ function App() {
             <Route path="cortes" element={<Conteudo />} />
             <Route path="workshops" element={<Workshops />} />
             <Route path="workshops/:slug" element={<PaginaWorkshop />} />
-            <Route path="entrar" element={<Entrar />} />
+            <Route path="entrar" element={<Entrar key={search + !!state?.acabou} />} />
             <Route path="conta" element={<MinhaConta />} />
             <Route path="privacidade" element={<Privacidade />} />
             <Route path="*" element={<NaoEncontrada />} />
