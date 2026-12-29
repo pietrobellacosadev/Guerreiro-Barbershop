@@ -61,7 +61,7 @@ Cada barbearia tem a própria publicação e o próprio banco de dados. O projet
 | Telas | React 19, TypeScript, Tailwind CSS 4, React Router, Glisse, Motion e ECharts |
 | Servidor | Hono, em um Cloudflare Worker |
 | Banco de dados | Cloudflare D1 (SQLite) |
-| Entrada | Conta do Google ou código por e-mail, enviado pelo Resend |
+| Entrada | Conta do Google ou e-mail e senha, com o e-mail confirmado por um código do Resend |
 | Antirrobô | Cloudflare Turnstile |
 | Lembretes | Notificações do navegador (Web Push), enviadas por uma tarefa a cada 15 minutos |
 
@@ -168,7 +168,8 @@ As configurações públicas ficam em `wrangler.jsonc`. Os segredos ficam só na
 
 ## Segurança
 
-- Entrada sem senha, com um código de 6 números que vale 10 minutos e aceita 5 tentativas.
+- E-mail confirmado por um código de 6 números que vale 10 minutos e aceita 5 tentativas.
+- A senha digitada não sai do aparelho: ele envia o resultado de um cálculo com ela (PBKDF2, 600 mil voltas), e o banco guarda só o hash. Dez erros em uma hora bloqueiam a entrada com senha até essa hora passar.
 - O acesso dura 15 dias para clientes e 24 horas para a equipe.
 - Códigos e acessos são guardados embaralhados (hash), nunca como texto puro.
 - O servidor confere a permissão em cada pedido, não só a tela.

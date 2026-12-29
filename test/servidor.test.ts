@@ -9,7 +9,7 @@ import { agora, somaDias } from "../compartilhado/regras.ts";
 /** O servidor de verdade sobre um banco em memória: não precisa de `npm run dev` nem mexe na demonstração. As pessoas: 1 dono, 2 recepção, 3 e 5 barbeiros, 4 cliente. */
 function barbearia() {
   const db = new DatabaseSync(":memory:");
-  for (const m of ["0001_inicial", "0002_avisos"]) db.exec(readFileSync(`db/migrations/${m}.sql`, "utf8"));
+  for (const m of ["0001_inicial", "0002_avisos", "0003_senha"]) db.exec(readFileSync(`db/migrations/${m}.sql`, "utf8"));
   const ontem = somaDias(agora().slice(0, 10), -1), amanha = somaDias(agora().slice(0, 10), 1);
   db.exec(`INSERT INTO loja (id, nome) VALUES (1, 'L'); INSERT INTO barbeiros (id, nome, comissao_servico) VALUES (1, 'A', 40), (2, 'B', 50); INSERT INTO servicos (id, nome, preco, duracao) VALUES (1, 'Corte', 6000, 40);
     INSERT INTO usuarios (id, papel, nome, email, barbeiro_id, criado_em) VALUES (1, 'dono', 'D', 'd@x.com', NULL, ''), (2, 'recepcao', 'R', 'r@x.com', NULL, ''), (3, 'barbeiro', 'A', 'a@x.com', 1, ''), (4, 'cliente', 'C', 'c@x.com', NULL, ''), (5, 'barbeiro', 'B', 'b@x.com', 2, '');
@@ -192,6 +192,47 @@ test("Google: só entra credencial dada a este site, com e-mail confirmado", asy
   assert.equal(await visitante("/cadastro", { ...ficha, email: "vitima@x.com", credencial: "falsa" }), 401);
   assert.equal(await visitante("/cadastro", { ...ficha, email: "vitima@x.com", credencial: "certa" }), 201);
   assert.equal(um("SELECT group_concat(email) FROM usuarios WHERE id > 5"), "novo@gmail.com", "vale o e-mail do Google, não o que a tela mandar");
+});
+
+test("senha: criada com o código, trocada derruba os outros aparelhos, e errar demais bloqueia", async (t) => {
+  const { db, env, um, ler, visitante, pessoas: [dono, , , cliente] } = barbearia();
+  let codigo = "";
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => ((codigo = JSON.parse(String(init.body)).subject.slice(0, 6)), new Response("{}")));
+  const [senha, outra] = ["a".repeat(64), "b".repeat(64)];
+  const entra = (email: string, s: unknown) => visitante("/entrar-senha", { email, senha: s });
+  const prova = async (email: string) => ({ email, pedido: (await ler(0, "/codigo", { email })).pedido as string, codigo });
+
+  const ficha = { ...(await prova("novo@x.com")), nome: "Ana", sobrenome: "Lima", nascimento: "1990-05-10", telefone: "19999990000", aceite: true };
+  assert.equal(await visitante("/cadastro", ficha), 400, "sem senha não cria conta");
+  assert.equal(await visitante("/cadastro", { ...ficha, senha: "12345678" }), 400, "a senha digitada não pode chegar ao servidor");
+  assert.equal(await visitante("/cadastro", { ...ficha, senha }), 201);
+  assert.equal(um("SELECT count(*) FROM usuarios WHERE senha = ''"), 5);
+  assert.equal(um(`SELECT count(*) FROM usuarios WHERE senha = '${senha}'`), 0, "no banco fica só o hash");
+  assert.equal(await entra("Novo@x.com", senha), 200);
+  assert.equal(await entra("novo@x.com", outra), 401);
+  for (const s of ["", undefined, null]) assert.equal(await entra("c@x.com", s), 400);
+  assert.equal(await entra("c@x.com", senha), 401, "quem não tem senha não entra com senha nenhuma");
+
+  assert.equal(await cliente("/meus"), 200);
+  assert.equal(await visitante("/entrar", { ...(await prova("c@x.com")), codigo: "x", senha }), 401);
+  assert.equal(await entra("c@x.com", senha), 401, "código errado não troca a senha");
+  assert.equal(await visitante("/entrar", { ...(await prova("c@x.com")), senha }), 200);
+  assert.equal(await cliente("/meus"), 401);
+  assert.equal(await entra("c@x.com", senha), 200);
+
+  assert.equal(await visitante("/entrar", { ...(await prova("r@x.com")), senha }), 200);
+  await dono("/painel/equipe/2", { ativo: false }, "PUT");
+  await dono("/painel/equipe/2", { ativo: true }, "PUT");
+  assert.equal(await entra("r@x.com", senha), 401, "reativar não devolve a senha antiga");
+
+  db.exec("DELETE FROM senhas_erradas");
+  assert.deepEqual(await Promise.all(Array.from({ length: 12 }, () => entra("c@x.com", outra))), [...Array(10).fill(401), 429, 429]);
+  assert.equal(await entra("c@x.com", senha), 429, "bloqueado, nem a certa entra");
+  assert.equal(await entra("novo@x.com", senha), 200, "o bloqueio é só daquela conta");
+  db.exec("UPDATE senhas_erradas SET criado_em = criado_em - 3600001");
+  assert.equal(await entra("c@x.com", senha), 200);
+  await servidor.scheduled(null, env);
+  assert.equal(um("SELECT count(*) FROM senhas_erradas"), 0);
 });
 
 test("e-mails do dia: os clientes param em 75, a equipe ainda entra, e depois de uma hora o e-mail some", async (t) => {

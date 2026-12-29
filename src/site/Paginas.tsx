@@ -229,7 +229,7 @@ export function Privacidade() {
       <h2>Quem responde</h2>
       <p>Este site é da {loja.nome}{loja.razao_social && ` (${loja.razao_social})`}{loja.cnpj && `, CNPJ ${cnpj(loja.cnpj)}`}{loja.endereco && `, ${loja.endereco}`}. Ela responde pelos seus dados. Fale sobre eles {contato}.</p>
       <h2>O que guardamos</h2>
-      <p>Nome, sobrenome, data de aniversário, telefone, e-mail, seus agendamentos, presenças, {loja.pontos_visita > 0 && "pontos, "}inscrições em workshops e avaliações. Ao pedir o código de acesso, guardamos também o endereço de internet do aparelho por até duas horas, para evitar abuso.{loja.avisos && " Se você ligar o lembrete, guardamos o endereço de notificação do aparelho até você desligar."}</p>
+      <p>Nome, sobrenome, data de aniversário, telefone, e-mail, seus agendamentos, presenças, {loja.pontos_visita > 0 && "pontos, "}inscrições em workshops e avaliações. A senha que você cria não é guardada: fica só uma versão embaralhada dela, que serve para conferir. Ao pedir o código ou entrar com a senha, guardamos também o endereço de internet do aparelho por até duas horas, para evitar abuso.{loja.avisos && " Se você ligar o lembrete, guardamos o endereço de notificação do aparelho até você desligar."}</p>
       <h2>Para quê</h2>
       <p>Marcar e confirmar horários, falar com você sobre eles{loja.pontos_visita > 0 && ", dar pontos"} e lembrar do seu aniversário. Não vendemos seus dados e não pedimos dados de cartão: o pagamento é feito na barbearia.</p>
       <h2>Por quanto tempo</h2>
@@ -239,7 +239,7 @@ export function Privacidade() {
       <ul className="-mt-3 grid list-disc gap-2 pl-5">
         <li>A Cloudflare hospeda o site e o banco de dados, recebe o endereço de internet de cada visita{loja.antirrobo && " e confere, no acesso, se é mesmo uma pessoa"}.</li>
         <li>O código de acesso é enviado pelo Resend, que recebe o seu endereço de e-mail.</li>
-        {loja.google && <li>O botão "Continuar com o Google" vem do próprio Google, que recebe o endereço de internet do aparelho quando a tela de entrada é aberta. Se você usar, ele nos informa seu nome e seu e-mail. A sua senha nunca chega aqui.</li>}
+        {loja.google && <li>O botão "Continuar com o Google" vem do próprio Google, que recebe o endereço de internet do aparelho quando a tela de entrada é aberta. Se você usar, ele nos informa seu nome e seu e-mail. A senha da sua conta do Google nunca chega aqui.</li>}
         {loja.avisos && <li>O lembrete passa pelo serviço de notificações do seu navegador, como Google ou Apple. Eles sabem que chegou um aviso, mas não o que ele diz.</li>}
         <li>O mapa da página inicial é do Google, e alguns vídeos são do YouTube. Eles recebem o endereço de internet do aparelho quando a página é aberta.</li>
       </ul>

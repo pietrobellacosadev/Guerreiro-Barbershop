@@ -154,7 +154,7 @@ const CADASTROS: Record<string, Cadastro> = {
     ],
   },
   equipe: {
-    titulo: "Acessos da equipe", novo: "Novo acesso", nota: "A pessoa entra com esse e-mail e recebe um código. Não existe senha. Só a recepção vê e aceita os pedidos: mantenha pelo menos um acesso de recepção.", alterna: ["Reativar", "Desativar"],
+    titulo: "Acessos da equipe", novo: "Novo acesso", nota: "A pessoa toca em Entrar, depois em “Esqueci ou não tenho senha”, e cria a senha dela com um código enviado a esse e-mail. Só a recepção vê e aceita os pedidos: mantenha pelo menos um acesso de recepção.", alterna: ["Reativar", "Desativar"],
     colunas: [
       { nome: "E-mail", ver: (r) => r.email },
       { nome: "Acesso", ver: (r) => [PAPEIS[String(r.papel)], r.barbeiro].filter(Boolean).join(": ") },

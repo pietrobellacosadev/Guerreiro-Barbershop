@@ -44,7 +44,7 @@ await passo("código errado não entra e trava depois de 5 tentativas", async ()
 
 await passo("cadastro só com e-mail verificado e dados válidos", async () => {
   const { dados } = await cliente("/api/codigo", { email });
-  const ficha = { email, ...dados, nome: "Teste", sobrenome: "Fluxo", nascimento: "1990-05-10", telefone: "(19) 99999-0000", aceite: true };
+  const ficha = { email, ...dados, nome: "Teste", sobrenome: "Fluxo", nascimento: "1990-05-10", telefone: "(19) 99999-0000", senha: "a".repeat(64), aceite: true };
   assert.deepEqual((await cliente("/api/entrar", { email, ...dados })).dados, { cadastro: true });
   assert.equal((await cliente("/api/cadastro", { ...ficha, aceite: false })).status, 400);
   assert.equal((await cliente("/api/cadastro", { ...ficha, nascimento: "2990-01-01" })).status, 400);

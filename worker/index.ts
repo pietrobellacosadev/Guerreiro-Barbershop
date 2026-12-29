@@ -37,6 +37,9 @@ async function abreSessao(c: Context<App>, usuarioId: number, papel: Papel) {
   setCookie(c, "sessao", token, { httpOnly: true, sameSite: "Lax", secure: !import.meta.env?.DEV, path: "/", maxAge: prazo });
 }
 
+/** O que o aparelho calcula com a senha: a senha digitada nunca chega aqui. Guardamos só o hash, para uma cópia do banco não abrir conta nenhuma. */
+const senhaValida = (v: unknown) => (/^[0-9a-f]{64}$/.test(String(v)) ? hash(String(v)) : falha(400, "Crie uma senha com pelo menos 8 caracteres."));
+
 const emailValido = (v: unknown) => {
   const email = texto(v, "o e-mail").toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) falha(400, "Confira o e-mail.");
@@ -115,8 +118,8 @@ async function confereGoogle(c: Context<App>, credencial: unknown) {
   return falha(401, "Não deu para confirmar sua conta do Google. Tente de novo.");
 }
 
-const acha = async (c: Context<App>, email: string) => {
-  const u = await c.env.DB.prepare("SELECT id, ativo, papel FROM usuarios WHERE email = ?").bind(email).first<{ id: number; ativo: number; papel: Papel }>();
+const acha = async (c: Context<App>, email: string, senha: string | null = null) => {
+  const u = await c.env.DB.prepare("SELECT id, ativo, papel FROM usuarios WHERE email = ?1 AND (?2 IS NULL OR senha = ?2)").bind(email, senha).first<{ id: number; ativo: number; papel: Papel }>();
   if (u && !u.ativo) falha(403, "Este acesso foi desativado. Fale com a barbearia.");
   return u;
 };
@@ -126,14 +129,35 @@ app.post("/api/google", async (c) => {
   const u = await acha(c, pessoa.email);
   if (!u) return c.json({ cadastro: true, ...pessoa });
   // Fora do Gmail, o Google conferiu o e-mail só no dia em que a conta dele foi criada: para o painel, isso é pouco.
-  if (u.papel !== "cliente" && !donoGoogle) falha(403, "Para entrar no painel com esse e-mail, use o código.");
+  if (u.papel !== "cliente" && !donoGoogle) falha(403, "Para entrar no painel com esse e-mail, use o e-mail e a senha.");
   await abreSessao(c, u.id, u.papel);
   return c.json({ cadastro: false });
 });
 
+app.post("/api/entrar-senha", async (c) => {
+  const db = c.env.DB;
+  const d = await corpo(c);
+  const email = emailValido(d.email);
+  const senha = await senhaValida(d.senha);
+  const ip = rede(c.req.header("cf-connecting-ip") ?? "local");
+  // Conta antes de conferir, no mesmo comando, para tentativas simultâneas não furarem o limite. Quem passa dele ainda entra pelo código ou pelo Google.
+  const pode = await db.prepare(
+    `INSERT INTO senhas_erradas SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM senhas_erradas WHERE ip = ?2 AND criado_em > ?4) < 50
+       AND (SELECT count(*) FROM senhas_erradas WHERE email = ?1 AND criado_em > ?4) < 20 AND (SELECT count(*) FROM senhas_erradas WHERE email = ?1 AND ip = ?2 AND criado_em > ?4) < 10`,
+  ).bind(email, ip, Date.now(), Date.now() - 3600_000).run();
+  if (!pode.meta.changes) falha(429, "Muitas senhas erradas. Espere uma hora ou crie outra senha em \"Esqueci ou não tenho senha\".");
+  const u = await acha(c, email, senha);
+  if (!u) return falha(401, "E-mail ou senha incorretos.");
+  await db.prepare("DELETE FROM senhas_erradas WHERE email = ? AND ip = ?").bind(email, ip).run();
+  await abreSessao(c, u.id, u.papel);
+  return c.json({ ok: true });
+});
+
+/** Entra com o código. Se vier uma senha, ela passa a valer e os outros aparelhos saem da conta. */
 app.post("/api/entrar", async (c) => {
   const d = await corpo(c);
   const email = emailValido(d.email);
+  const senha = d.senha === undefined ? null : await senhaValida(d.senha);
   await confereCodigo(c, email, d);
   const u = await acha(c, email);
   if (!u) {
@@ -142,6 +166,11 @@ app.post("/api/entrar", async (c) => {
     return c.json({ cadastro: true });
   }
   await gastaCodigo(c, email);
+  if (senha) await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE usuarios SET senha = ? WHERE id = ?").bind(senha, u.id),
+    c.env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ?").bind(u.id),
+    c.env.DB.prepare("DELETE FROM senhas_erradas WHERE email = ?").bind(email),
+  ]);
   await abreSessao(c, u.id, u.papel);
   return c.json({ cadastro: false });
 });
@@ -162,12 +191,13 @@ app.post("/api/cadastro", async (c) => {
   const d = await corpo(c);
   const { nome, sobrenome, nascimento, telefone } = ficha(d);
   if (d.aceite !== true) falha(400, "Aceite a política de privacidade para criar a conta.");
+  const senha = d.credencial ? "" : await senhaValida(d.senha); // quem vem do Google entra por lá
   const email = d.credencial ? (await confereGoogle(c, d.credencial)).email : emailValido(d.email);
   if (!d.credencial) await confereCodigo(c, email, d);
   const novo = await c.env.DB.prepare(
-    `INSERT INTO usuarios (papel, nome, sobrenome, nascimento, telefone, email, criado_em)
-     VALUES ('cliente', ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING RETURNING id`,
-  ).bind(nome, sobrenome, nascimento, telefone, email, agora()).first<{ id: number }>();
+    `INSERT INTO usuarios (papel, nome, sobrenome, nascimento, telefone, email, senha, criado_em)
+     VALUES ('cliente', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING RETURNING id`,
+  ).bind(nome, sobrenome, nascimento, telefone, email, senha, agora()).first<{ id: number }>();
   if (!novo) falha(409, "Já existe uma conta com esse e-mail.");
   await gastaCodigo(c, email);
   await abreSessao(c, novo.id, "cliente");
@@ -393,6 +423,7 @@ export default {
       env.DB.prepare("UPDATE codigos SET email = '', ip = '' WHERE ip <> '' AND criado_em < ?").bind(Date.now() - 3600_000),
       env.DB.prepare("DELETE FROM codigos WHERE criado_em < ?").bind(Date.now() - 86_400_000),
       env.DB.prepare("DELETE FROM sessoes WHERE expira_em < ?").bind(Date.now()),
+      env.DB.prepare("DELETE FROM senhas_erradas WHERE criado_em < ?").bind(Date.now() - 3600_000),
       // Foto escolhida numa ficha que ninguém salvou. Um dia de folga para a ficha que ainda está aberta.
       env.DB.prepare(`DELETE FROM fotos WHERE ${FOTO_SEM_USO} AND criado_em < ?`).bind(Date.now() - 86_400_000),
     ]);

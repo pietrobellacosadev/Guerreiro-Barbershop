@@ -104,7 +104,8 @@ export const apagaCliente = (db: D1Database, id: number) =>
     db.prepare("DELETE FROM sessoes WHERE usuario_id = ?").bind(id),
     db.prepare("DELETE FROM aparelhos WHERE usuario_id = ?").bind(id),
     db.prepare("UPDATE codigos SET email = '' WHERE email = (SELECT email FROM usuarios WHERE id = ?)").bind(id),
-    db.prepare("UPDATE usuarios SET nome = 'Conta excluída', sobrenome = '', nascimento = '', telefone = '', email = 'excluida-' || id, ativo = 0 WHERE id = ?").bind(id),
+    db.prepare("DELETE FROM senhas_erradas WHERE email = (SELECT email FROM usuarios WHERE id = ?)").bind(id),
+    db.prepare("UPDATE usuarios SET nome = 'Conta excluída', senha = '', sobrenome = '', nascimento = '', telefone = '', email = 'excluida-' || id, ativo = 0 WHERE id = ?").bind(id),
   ]);
 
 /** Endereços guardados viram href/src na página: só http(s) ou foto enviada pelo painel. */

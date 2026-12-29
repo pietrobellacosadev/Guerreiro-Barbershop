@@ -30,6 +30,17 @@ export function corrigeEmail(email: string) {
   return certo ? `${nome}@${certo}` : "";
 }
 
+/**
+ * O que o aparelho manda no lugar da senha. A conta pesada, que atrasa quem tenta adivinhar senhas numa cópia do banco, é feita aqui
+ * porque o plano grátis da Cloudflare dá 10 ms por pedido ao servidor. Mudar qualquer coisa nela invalida todas as senhas já criadas.
+ */
+export async function chaveDaSenha(email: string, senha: string) {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const base = await crypto.subtle.importKey("raw", bytes(senha.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+  const chave = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytes(`barbearia:${email.trim().toLowerCase()}`), iterations: 600_000 }, base, 256);
+  return [...new Uint8Array(chave)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export type Faixa = { inicio: string; fim: string };
 
 /** Até quantos dias à frente dá para marcar. */

@@ -399,8 +399,8 @@ painel.put("/equipe/:id", dono, async (c) => {
   if (id === eu(c).id) falha(409, "Você não pode desativar o próprio acesso.");
   const ativo = (await corpo(c)).ativo ? 1 : 0;
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE usuarios SET ativo = ? WHERE id = ? AND papel <> 'cliente'").bind(ativo, id),
-    // Desativar derruba os aparelhos: reativar não pode devolver acesso a um celular perdido.
+    c.env.DB.prepare("UPDATE usuarios SET ativo = ?1, senha = CASE ?1 WHEN 1 THEN senha ELSE '' END WHERE id = ?2 AND papel <> 'cliente'").bind(ativo, id),
+    // Desativar apaga a senha e derruba os aparelhos: reativar não pode devolver acesso a um celular perdido.
     c.env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = (SELECT id FROM usuarios WHERE id = ?1 AND papel <> 'cliente' AND ativo = 0)").bind(id),
   ]);
   return c.json({ ok: true });

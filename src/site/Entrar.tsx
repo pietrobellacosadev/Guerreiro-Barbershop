@@ -2,7 +2,7 @@ import { Button, Checkbox } from "glisse";
 import * as m from "motion/react-m";
 import { type FormEvent, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
-import { corrigeEmail } from "../../compartilhado/regras.ts";
+import { chaveDaSenha, corrigeEmail } from "../../compartilhado/regras.ts";
 import { api, type Conta, hoje, telefone, useGlobal } from "../comum/api.ts";
 import { Campo, CampoData, Erro, Icone, useAcao } from "../comum/ui.tsx";
 import { useAntirrobo } from "./antirrobo.ts";
@@ -27,9 +27,20 @@ export function CamposDaFicha({ digitado }: { digitado?: Partial<Conta> }) {
   );
 }
 
+function CampoSenha({ nova, ...input }: { nova?: boolean; value: string; onValueChange: (v: string) => void }) {
+  const [mostra, setMostra] = useState(false);
+  return (
+    <Campo
+      {...input} className="max-w-none!" rotulo={nova ? "Crie uma senha" : "Senha"} type={mostra ? "text" : "password"} autoComplete={nova ? "new-password" : "current-password"}
+      required minLength={nova ? 8 : undefined} maxLength={100} autoCapitalize="none" autoCorrect="off" spellCheck={false} dica={nova ? "Pelo menos 8 caracteres." : undefined}
+      trailing={<button type="button" aria-label="Mostrar a senha" aria-pressed={mostra} onClick={() => setMostra(!mostra)} className={`-mr-2 grid size-9 place-items-center rounded-full hover:bg-tinta/10 ${mostra ? "text-tinta" : "text-cinza"}`}><Icone nome="olho" className="size-5" /></button>}
+    />
+  );
+}
+
 /** O pedido do código fica guardado até vencer: no iPhone, ir ler o e-mail pode recarregar esta página. */
 const pedidoSalvo = () => {
-  const p = JSON.parse(sessionStorage.codigo ?? "null") as { email: string; pedido: string; codigo?: string; ate: number } | null;
+  const p = JSON.parse(sessionStorage.codigo ?? "null") as { email: string; pedido: string; codigo?: string; nova: boolean; ate: number } | null;
   return p && p.ate > Date.now() ? p : null;
 };
 
@@ -42,9 +53,10 @@ export function Entrar() {
   const pedida = params.get("volta") ?? "";
   const volta = /^\/(?![/\\])[^\t\n\r]*$/.test(pedida) ? pedida : ""; // só caminhos deste site; o navegador apaga tab e quebra de linha, e "/<tab>/x" viraria "//x"
   const motivo = volta.startsWith("/agendar") ? "agendar" : volta.startsWith("/workshops") ? "se inscrever" : "";
-  const inicio = motivo && !state?.acabou ? "convite" : "email"; // quem só perdeu o acesso já tem conta
-  const [etapa, setEtapa] = useState<"convite" | "email" | "codigo" | "cadastro">(salvo ? "codigo" : inicio);
-  const [nova, setNova] = useState<boolean>(); // o que a pessoa respondeu no convite; muda só os textos, porque o código serve para os dois
+  const inicio = motivo && !state?.acabou ? "convite" : "entrar"; // quem só perdeu o acesso já tem conta
+  const [etapa, setEtapa] = useState<"convite" | "entrar" | "email" | "codigo" | "cadastro">(salvo ? "codigo" : inicio);
+  const [nova, setNova] = useState(salvo?.nova ?? true); // para que serve o código: criar a conta ou, se falso, criar outra senha
+  const [senha, setSenha] = useState("");
   const [email, setEmail] = useState(salvo?.email ?? "");
   const [pedido, setPedido] = useState(salvo?.pedido ?? "");
   const [codigo, setCodigo] = useState("");
@@ -64,7 +76,7 @@ export function Entrar() {
   const pedirCodigo = (para = email) =>
     acao.executar(async () => {
       const r = await api<{ pedido: string; codigo?: string }>("/codigo", { email: para, ficha: await provaDeGente(desafio.current!) });
-      sessionStorage.codigo = JSON.stringify({ ...r, email: para, ate: Date.now() + 600_000 });
+      sessionStorage.codigo = JSON.stringify({ ...r, email: para, nova, ate: Date.now() + 600_000 });
       setEmail(para);
       setDuvida("");
       setPedido(r.pedido);
@@ -75,9 +87,10 @@ export function Entrar() {
   const entrou = () => (sessionStorage.removeItem("codigo"), recarregarConta());
   const conferir = (digitos: string) =>
     acao.executar(async () => {
-      if ((await api<{ cadastro: boolean }>("/entrar", { email, pedido, codigo: digitos })).cadastro) setEtapa("cadastro");
+      if ((await api<{ cadastro: boolean }>("/entrar", { email, pedido, codigo: digitos, senha: nova ? undefined : await chaveDaSenha(email, senha) })).cadastro) setNova(true), setEtapa("cadastro");
       else await entrou();
     });
+  const vai = (para: typeof etapa, criar = nova) => (acao.setErro(""), setDuvida(""), setSenha(""), setNova(criar), setEtapa(para));
   const comGoogle = (credencial: string) =>
     acao.executar(async () => {
       const r = await api<{ cadastro: boolean; email: string; nome: string; sobrenome: string }>("/google", { credencial });
@@ -91,15 +104,16 @@ export function Entrar() {
     if (acao.ocupado && codigo.length === 6) return; // corrigir no meio da conferência deixaria o erro da primeira na tela seguinte
     const digitos = v.replace(/\D/g, "").slice(0, 6);
     setCodigo(digitos);
-    if (digitos.length === 6 && digitos !== codigo) conferir(digitos); // colado ou digitado, o último número já entra
+    if (digitos.length === 6 && digitos !== codigo && nova) conferir(digitos); // colado ou digitado, o último número já entra
   };
   const enviar = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (acao.ocupado) return;
+    if (etapa === "entrar") return acao.executar(async () => (await api("/entrar-senha", { email, senha: await chaveDaSenha(email, senha) }), await entrou()));
     if (etapa === "email") return corrigeEmail(email) ? setDuvida(email) : pedirCodigo(); // Enter de novo não vale como "está certo"
     if (etapa === "codigo") return conferir(codigo);
     const ficha = Object.fromEntries(new FormData(e.currentTarget));
-    acao.executar(async () => (await api("/cadastro", { ...ficha, ...(credencial ? { credencial } : { email, pedido, codigo }), aceite }), await entrou()));
+    acao.executar(async () => (await api("/cadastro", { ...ficha, ...(credencial ? { credencial } : { email, pedido, codigo, senha: await chaveDaSenha(email, senha) }), aceite }), await entrou()));
   };
   /** Só na demonstração deste computador, onde o servidor devolve o código em vez de mandar por e-mail. */
   const entrarComo = (quem: string) =>
@@ -108,6 +122,13 @@ export function Entrar() {
       await api("/entrar", { email: para, ...(await api<{ pedido: string; codigo: string }>("/codigo", { email: para })) });
       await recarregarConta();
     });
+
+  const google = loja.google && (
+    <>
+      <BotaoGoogle ocupado={acao.ocupado} aoEntrar={comGoogle} aoFalhar={acao.setErro} />
+      <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
+    </>
+  );
 
   return (
     <div className="relative -mt-19 lg:-mb-20 lg:grid lg:min-h-[max(46rem,100dvh)] lg:grid-cols-2">
@@ -122,33 +143,38 @@ export function Entrar() {
         {etapa === "convite" && (
           <>
             <h1 className="text-5xl leading-none sm:text-6xl">Entre para {motivo}</h1>
-            <p className="text-balance text-cinza">Com a sua conta, a barbearia sabe quem vem e você acompanha tudo por aqui. Primeira vez? Crie a sua, sem senha.</p>
-            {loja.google && (
-              <>
-                <BotaoGoogle ocupado={acao.ocupado} aoEntrar={comGoogle} aoFalhar={acao.setErro} />
-                <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
-              </>
-            )}
+            <p className="text-balance text-cinza">Com a sua conta, a barbearia sabe quem vem e você acompanha tudo por aqui. Primeira vez? Crie a sua.</p>
+            {google}
             <Erro>{acao.erro}</Erro>
             <div className="grid gap-3">
-              <Button type="button" variant="filled" size="lg" className="min-h-12" onClick={() => (setNova(false), setEtapa("email"))}>Já tenho conta</Button>
-              <Button type="button" size="lg" className="min-h-12" onClick={() => (setNova(true), setEtapa("email"))}>Criar conta</Button>
+              <Button type="button" variant="filled" size="lg" className="min-h-12" onClick={() => vai("entrar")}>Já tenho conta</Button>
+              <Button type="button" size="lg" className="min-h-12" onClick={() => vai("email", true)}>Criar conta</Button>
+            </div>
+          </>
+        )}
+
+        {etapa === "entrar" && (
+          <>
+            <h1 className="text-5xl leading-none sm:text-6xl">Entrar</h1>
+            {state?.acabou && <p role="alert" className="rounded-xl border border-linha bg-tinta/5 px-3 py-2 text-sm">Seu acesso terminou. Entre de novo.</p>}
+            {inicio === "entrar" && google}
+            <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="username" required value={email} onValueChange={setEmail} />
+            <CampoSenha value={senha} onValueChange={setSenha} />
+            <Erro>{acao.erro}</Erro>
+            <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>Entrar</Button>
+            <div className="text-sm">
+              <p>Ainda não tem conta? <button type="button" className={`${LINK} font-medium`} disabled={acao.ocupado} onClick={() => vai("email", true)}>Cadastre-se</button></p>
+              <p><button type="button" className={LINK} disabled={acao.ocupado} onClick={() => vai("email", false)}>Esqueci ou não tenho senha</button></p>
             </div>
           </>
         )}
 
         {etapa === "email" && (
           <>
-            <h1 className="text-5xl leading-none sm:text-6xl">{nova === undefined ? "Entrar ou criar conta" : nova ? "Criar conta" : "Entrar"}</h1>
-            {state?.acabou && <p role="alert" className="rounded-xl border border-linha bg-tinta/5 px-3 py-2 text-sm">Seu acesso terminou. Entre de novo.</p>}
-            <p className="text-balance text-cinza">{nova ? "Primeiro, confirme seu e-mail com um código. Depois é só completar seus dados." : nova === undefined && loja.google ? "Use sua conta do Google ou receba um código no seu e-mail. Não precisa de senha." : "Digite seu e-mail e enviamos um código. Não precisa de senha."}</p>
-            {inicio === "email" && loja.google && (
-              <>
-                <BotaoGoogle ocupado={acao.ocupado} aoEntrar={comGoogle} aoFalhar={acao.setErro} />
-                <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
-              </>
-            )}
-            <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="email" required autoFocus={nova !== undefined} value={email} onValueChange={setEmail} />
+            <h1 className="text-5xl leading-none sm:text-6xl">{nova ? "Criar conta" : "Criar senha"}</h1>
+            <p className="text-balance text-cinza">{nova ? "Enviamos um código para confirmar seu e-mail. Depois você completa seus dados e cria uma senha." : "Enviamos um código para o seu e-mail. Com ele, você escolhe uma senha nova."}</p>
+            {inicio === "entrar" && nova && google}
+            <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="email" required autoFocus value={email} onValueChange={setEmail} />
             <Erro>{acao.erro}</Erro>
             {duvida && duvida === email ? (
               <div role="alert" className="cartao grid gap-3">
@@ -160,10 +186,10 @@ export function Entrar() {
               </div>
             ) : <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>Receber código</Button>}
             <p className="text-sm text-cinza">Veja o que guardamos na <Link to="/privacidade" className="underline underline-offset-4">política de privacidade</Link>.</p>
-            {inicio === "convite" && <p className="text-sm"><button type="button" className={LINK} disabled={acao.ocupado} onClick={() => (acao.setErro(""), setDuvida(""), setEtapa("convite"))}>Voltar</button></p>}
+            <p className="text-sm">{nova && "Já tem conta? "}<button type="button" className={LINK} disabled={acao.ocupado} onClick={() => vai("entrar")}>{nova ? "Entre" : "Voltar"}</button></p>
           </>
         )}
-        {(etapa === "convite" || etapa === "email") && import.meta.env.DEV && (
+        {(etapa === "convite" || etapa === "entrar") && import.meta.env.DEV && (
           <section aria-labelledby="t-demo" className="mt-4 border-t border-linha pt-5">
             <h2 id="t-demo" className="font-sans! text-sm! font-medium tracking-normal!">Acesso rápido da demonstração</h2>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -184,11 +210,12 @@ export function Entrar() {
             <div className="[&_input]:text-center! [&_input]:text-3xl! [&_input]:tracking-[0.35em]! [&_input]:tabular-nums">
               <Campo className="h-16! max-w-none!" rotulo="Código de 6 números" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" title="São 6 números." required autoFocus value={codigo} onValueChange={digitar} />
             </div>
+            {!nova && <CampoSenha nova value={senha} onValueChange={setSenha} />}
             <Erro>{acao.erro}</Erro>
-            <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>Entrar</Button>
+            <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>{nova ? "Continuar" : "Salvar e entrar"}</Button>
             <p className="flex flex-wrap gap-x-5 text-sm">
               <button type="button" className={LINK} disabled={acao.ocupado} onClick={() => pedirCodigo()}>Enviar outro código</button>
-              <button type="button" className={LINK} disabled={acao.ocupado} onClick={() => (acao.setErro(""), sessionStorage.removeItem("codigo"), setEtapa("email"))}>Trocar o e-mail</button>
+              <button type="button" className={LINK} disabled={acao.ocupado} onClick={() => (sessionStorage.removeItem("codigo"), vai("email"))}>Trocar o e-mail</button>
             </p>
           </>
         )}
@@ -198,6 +225,12 @@ export function Entrar() {
             <h1 className="text-5xl leading-none sm:text-6xl">Falta pouco</h1>
             <p className="text-cinza wrap-anywhere"><strong className="text-tinta">{email}</strong> confirmado. Complete seus dados para a barbearia saber quem vem.</p>
             <CamposDaFicha digitado={digitado} />
+            {!credencial && (
+              <>
+                <input type="email" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />{/* sem ele, o celular guardaria a senha com o nome ou o telefone */}
+                <CampoSenha nova value={senha} onValueChange={setSenha} />
+              </>
+            )}
             <label className="flex items-start gap-3 text-sm">
               <Checkbox required checked={aceite} onCheckedChange={setAceite} />
               <span>Li e aceito a <Link to="/privacidade" target="_blank" className="underline underline-offset-4">política de privacidade</Link>.</span>

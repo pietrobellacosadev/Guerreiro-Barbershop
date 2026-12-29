@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { pbkdf2Sync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { agora, comissao, corrigeEmail, horariosLivres, ics, lerData, mascaraData, noDia, raias, rede, saldoCaixa, semana, somaDias } from "../compartilhado/regras.ts";
+import { agora, chaveDaSenha, comissao, corrigeEmail, horariosLivres, ics, lerData, mascaraData, noDia, raias, rede, saldoCaixa, semana, somaDias } from "../compartilhado/regras.ts";
 import { centavos } from "../src/comum/api.ts";
 import { credencial, lembra } from "../worker/avisos.ts";
 import { enviaCodigo } from "../worker/email.ts";
@@ -50,6 +51,12 @@ test("a credencial do lembrete confere com a chave pública", async () => {
   const { aud, sub, exp } = JSON.parse(Buffer.from(dados.split(".")[1], "base64url").toString());
   assert.deepEqual([aud, sub], ["https://fcm.googleapis.com", "mailto:oi@loja.test"]);
   assert.ok(exp > Date.now() / 1000 && exp < Date.now() / 1000 + 24 * 3600, "os serviços recusam prazo acima de 24 horas");
+});
+
+test("a conta da senha nunca muda, e não depende de como o e-mail e o acento foram digitados", async () => {
+  const certa = pbkdf2Sync("a\u00e7\u00e3o 1234", "barbearia:ana@x.com", 600_000, 32, "sha256").toString("hex");
+  assert.equal(await chaveDaSenha(" Ana@X.com", "ac\u0327a\u0303o 1234"), certa);
+  assert.notEqual(await chaveDaSenha("bia@x.com", "a\u00e7\u00e3o 1234"), certa);
 });
 
 test("o código sai pelo Resend com o nome da loja protegido, e a recusa vira erro", async (t) => {
