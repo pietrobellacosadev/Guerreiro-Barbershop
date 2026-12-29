@@ -2,7 +2,6 @@ import { Buffer } from "node:buffer";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
-import { verifyWithJwks } from "hono/jwt";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { agendar, disponibilidade } from "./agenda.ts";
@@ -97,17 +96,23 @@ async function confereCodigo(c: Context<App>, email: string, d: Record<string, u
 // Invalida sem apagar: as linhas das últimas 24 horas são a contagem do limite.
 const gastaCodigo = (c: Context<App>, email: string) => c.env.DB.prepare("UPDATE codigos SET tentativas = 5 WHERE email = ?").bind(email).run();
 
-/** A credencial que o Google assina prova o e-mail, como o código. Vale 1 hora e serve também para terminar o cadastro. */
+/** A credencial do Google prova o e-mail, como o código. Vale 1 hora e serve também para terminar o cadastro. */
 async function confereGoogle(c: Context<App>, credencial: unknown) {
   if (!c.env.GOOGLE_CLIENTE) falha(403, "A entrada com o Google está desligada.");
-  const g = await verifyWithJwks(String(credencial ?? ""), {
-    jwks_uri: "https://www.googleapis.com/oauth2/v3/certs", allowedAlgorithms: ["RS256"],
-    // iat desligado: um relógio alguns segundos atrasado recusaria a pessoa; o prazo (exp) continua conferido
-    verification: { aud: c.env.GOOGLE_CLIENTE, iss: /^(https:\/\/)?accounts\.google\.com$/, iat: false },
-  }).catch((e) => void console.error("Google", e.name));
-  if (g?.email_verified !== true) falha(401, "Não deu para confirmar sua conta do Google. Tente de novo.");
-  const email = emailValido(g.email);
-  return { email, nome: String(g.given_name ?? ""), sobrenome: String(g.family_name ?? ""), donoGoogle: email.endsWith("@gmail.com") || !!g.hd };
+  const pergunta = (url: string, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null));
+  const token = String(credencial ?? "");
+  try {
+    // Primeiro, se foi dada a este site: sem isso, a credencial que a pessoa deu a outro site abriria a conta dela aqui.
+    const dada = await pergunta("https://oauth2.googleapis.com/tokeninfo", { method: "POST", body: new URLSearchParams({ access_token: token }) });
+    const g = dada?.aud === c.env.GOOGLE_CLIENTE && (await pergunta("https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: `Bearer ${token}` } }));
+    if (g && g.email_verified === true) {
+      const email = emailValido(g.email);
+      return { email, nome: String(g.given_name ?? ""), sobrenome: String(g.family_name ?? ""), donoGoogle: email.endsWith("@gmail.com") || !!g.hd };
+    }
+  } catch (e) {
+    console.error("Google", String(e));
+  }
+  return falha(401, "Não deu para confirmar sua conta do Google. Tente de novo.");
 }
 
 const acha = async (c: Context<App>, email: string) => {

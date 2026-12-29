@@ -125,7 +125,7 @@ export function Entrar() {
             <p className="text-balance text-cinza">Com a sua conta, a barbearia sabe quem vem e você acompanha tudo por aqui. Primeira vez? Crie a sua, sem senha.</p>
             {loja.google && (
               <>
-                <BotaoGoogle aoEntrar={comGoogle} />
+                <BotaoGoogle ocupado={acao.ocupado} aoEntrar={comGoogle} aoFalhar={acao.setErro} />
                 <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
               </>
             )}
@@ -144,7 +144,7 @@ export function Entrar() {
             <p className="text-balance text-cinza">{nova ? "Primeiro, confirme seu e-mail com um código. Depois é só completar seus dados." : nova === undefined && loja.google ? "Use sua conta do Google ou receba um código no seu e-mail. Não precisa de senha." : "Digite seu e-mail e enviamos um código. Não precisa de senha."}</p>
             {inicio === "email" && loja.google && (
               <>
-                <BotaoGoogle aoEntrar={comGoogle} />
+                <BotaoGoogle ocupado={acao.ocupado} aoEntrar={comGoogle} aoFalhar={acao.setErro} />
                 <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
               </>
             )}
