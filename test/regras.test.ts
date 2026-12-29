@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { agora, comissao, corrigeEmail, horariosLivres, ics, noDia, raias, rede, saldoCaixa, semana, somaDias } from "../compartilhado/regras.ts";
+import { agora, comissao, corrigeEmail, horariosLivres, ics, lerData, mascaraData, noDia, raias, rede, saldoCaixa, semana, somaDias } from "../compartilhado/regras.ts";
 import { centavos } from "../src/comum/api.ts";
 import { credencial, lembra } from "../worker/avisos.ts";
 import { enviaCodigo } from "../worker/email.ts";
@@ -166,4 +166,15 @@ test("cópia do banco: foto grande vira pedaços que cabem no D1 e volta igual",
   const db = new DatabaseSync(":memory:");
   db.exec(pronta);
   assert.deepEqual(db.prepare("SELECT dados FROM fotos ORDER BY id").all().map((l) => l.dados), [dados, "abc"]);
+});
+
+test("data digitada: a máscara põe as barras e só vale dia que existe", () => {
+  assert.equal(mascaraData("3112"), "31/12");
+  assert.equal(mascaraData("31122000"), "31/12/2000");
+  assert.equal(mascaraData("5/"), "05");
+  assert.equal(mascaraData("5/3/2000"), "05/03/2000");
+  assert.equal(mascaraData("2000-12-31"), "31/12/2000");
+  assert.equal(lerData("31/12/2000"), "2000-12-31");
+  assert.equal(lerData("29/02/2024"), "2024-02-29");
+  for (const ruim of ["", "31/12", "29/02/2023", "31/04/2024", "00/01/2024", "01/13/2024", "01/01/0024"]) assert.equal(lerData(ruim), "", ruim);
 });

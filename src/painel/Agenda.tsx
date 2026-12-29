@@ -4,7 +4,7 @@ import * as m from "motion/react-m";
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { agora, diaDaSemana, type Faixa, hora as emHora, LIMITE_DIAS, minutos, noDia, raias, somaDias } from "../../compartilhado/regras.ts";
 import { api, dataCurta, dataLonga, diaSemana, hoje, type Livres, quando, reais, telefone, useApi, useGlobal, zap } from "../comum/api.ts";
-import { avisar, Campo, Carregando, Erro, EscolheDia, Icone, Situacao, STATUS, Texto, useAcao, Vazio } from "../comum/ui.tsx";
+import { avisar, Campo, CampoData, Carregando, Erro, EscolheDia, Icone, Situacao, STATUS, Texto, useAcao, Vazio } from "../comum/ui.tsx";
 import { type Atendimento, type Pendencias, usePendencias } from "./pendencias.ts";
 
 type Bloqueio = { id: number; barbeiro_id: number; barbeiro: string; inicio: string; fim: string; motivo: string };
@@ -640,8 +640,8 @@ function NovoBloqueio({ diaInicial, aoSalvar }: Formulario) {
         </label>
       )}
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Campo rotulo="Dia" type="date" required min={hoje()} value={dia} onValueChange={setDia} />
-        <Campo rotulo="Até o dia (opcional)" type="date" min={dia} value={ateDia} onValueChange={setAteDia} dica="Bloqueia sem intervalo, do primeiro ao último dia." />
+        <CampoData rotulo="Dia" required min={hoje()} value={dia} onValueChange={setDia} />
+        <CampoData rotulo="Até o dia (opcional)" min={dia} value={ateDia} onValueChange={setAteDia} dica="Bloqueia sem intervalo, do primeiro ao último dia." />
         <Campo rotulo="De" type="time" required value={de} onValueChange={setDe} />
         <Campo rotulo="Até" type="time" required value={ate} onValueChange={setAte} />
       </div>

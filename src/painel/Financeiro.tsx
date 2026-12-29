@@ -3,7 +3,7 @@ import * as m from "motion/react-m";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { somaDias } from "../../compartilhado/regras.ts";
 import { api, centavos, dataCurta, diaSemana, hoje, mesLongo, reais, useApi, useGlobal } from "../comum/api.ts";
-import { Campo, Carregando, Erro, useAcao, Vazio } from "../comum/ui.tsx";
+import { Campo, CampoData, Carregando, Erro, useAcao, Vazio } from "../comum/ui.tsx";
 import { diferenca, FORMAS } from "./Caixa.tsx";
 import { barras, calor, colunas, Grafico } from "./Grafico.tsx";
 
@@ -66,8 +66,8 @@ export function Financeiro() {
           </div>
         </div>
         <div className="grid gap-3 min-[22rem]:grid-cols-2">
-          <Campo rotulo="De" type="date" value={campos.de} onValueChange={(de) => mudar({ ...campos, de })} />
-          <Campo rotulo="Até" type="date" value={campos.ate} onValueChange={(ate) => mudar({ ...campos, ate })} />
+          <CampoData rotulo="De" value={campos.de} onValueChange={(de) => mudar({ ...campos, de })} />
+          <CampoData rotulo="Até" value={campos.ate} onValueChange={(ate) => mudar({ ...campos, ate })} />
         </div>
         {campos !== periodo && <p className="text-sm text-cinza lg:col-span-2">Preencha as duas datas. A final não pode ser antes da inicial.</p>}
       </div>
@@ -339,7 +339,7 @@ function Despesas({ despesas, periodo, recarregar }: { despesas: Despesa[]; peri
     <section className="cartao grid min-w-0 gap-4">
       <h2 className="text-2xl">Despesas</h2>
       <form onSubmit={adicionar} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_2fr_9rem_auto]">
-        <Campo rotulo="Data" type="date" required min="2000-01-01" value={form.data} onValueChange={mudar("data")} />
+        <CampoData rotulo="Data" required min="2000-01-01" value={form.data} onValueChange={mudar("data")} />
         <Campo rotulo="Categoria" className="max-w-none!" list={lista} required maxLength={40} value={form.categoria} onValueChange={mudar("categoria")} />
         <datalist id={lista}>{[...new Set([...CATEGORIAS, ...categorias.map((c) => c.nome)])].map((c) => <option key={c} value={c} />)}</datalist>
         <Campo rotulo="Descrição" className="max-w-none!" required maxLength={120} value={form.descricao} onValueChange={mudar("descricao")} />

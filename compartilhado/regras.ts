@@ -84,6 +84,18 @@ export const somaDias = (dia: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+/** O que se digita num campo de data vira "31/12/2000". O preenchimento automático do navegador manda "2000-12-31". */
+export const mascaraData = (s: string) => {
+  const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s);
+  const n = iso ? iso[3] + iso[2] + iso[1] : s.replace(/(^|\/)(\d)(?=\/)/g, (_, antes, d) => `${antes}0${d}`).replace(/\D/g, "").slice(0, 8);
+  return [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join("/");
+};
+/** "31/12/2000" vira "2000-12-31"; pela metade, ou num dia que não existe, vira "". */
+export const lerData = (s: string) => {
+  const [, d, m, a] = /^(\d\d)\/(\d\d)\/([12]\d{3})$/.exec(s) ?? [];
+  const data = new Date(Date.UTC(Number(a), Number(m) - 1, Number(d)));
+  return a && data.getUTCMonth() === Number(m) - 1 && data.getUTCDate() === Number(d) ? `${a}-${m}-${d}` : "";
+};
 export const diaDaSemana = (dia: string) => new Date(`${dia}T12:00:00Z`).getUTCDay();
 
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];

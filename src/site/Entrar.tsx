@@ -4,7 +4,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { corrigeEmail } from "../../compartilhado/regras.ts";
 import { api, type Conta, hoje, telefone, useGlobal } from "../comum/api.ts";
-import { Campo, Erro, Icone, useAcao } from "../comum/ui.tsx";
+import { Campo, CampoData, Erro, Icone, useAcao } from "../comum/ui.tsx";
 import { useAntirrobo } from "./antirrobo.ts";
 import { BotaoGoogle } from "./BotaoGoogle.tsx";
 import { aperto, Fachada, surge } from "./Inicio.tsx";
@@ -22,7 +22,7 @@ export function CamposDaFicha({ digitado }: { digitado?: Partial<Conta> }) {
         <Campo className="max-w-none!" rotulo="Sobrenome" name="sobrenome" autoComplete="family-name" required maxLength={80} defaultValue={conta?.sobrenome} />
       </div>
       <Campo className="max-w-none!" rotulo="Celular com DDD" name="telefone" type="tel" autoComplete="tel-national" required defaultValue={telefone(conta?.telefone ?? "")} dica="A recepção usa para falar com você sobre o horário." />
-      <Campo className="max-w-none!" rotulo="Data de aniversário" name="nascimento" type="date" autoComplete="bday" required max={hoje()} defaultValue={conta?.nascimento} />
+      <CampoData className="max-w-none!" rotulo="Data de aniversário" name="nascimento" nascimento min="1900-01-01" autoComplete="bday" required max={hoje()} defaultValue={conta?.nascimento} />
     </>
   );
 }

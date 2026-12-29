@@ -1,8 +1,9 @@
 import { Glass, Input, type InputProps } from "glisse";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { diaDaSemana, somaDias } from "../../compartilhado/regras.ts";
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { diaDaSemana, lerData, mascaraData, somaDias } from "../../compartilhado/regras.ts";
 import { dataLonga, diaSemana, hoje, mesLongo } from "./api.ts";
 import { trocarTema, useTema } from "./tema.ts";
 
@@ -68,7 +69,7 @@ export const Estrelas = ({ nota, className = "" }: { nota: number; className?: s
   <span role="img" aria-label={`Nota ${nota.toLocaleString("pt-BR")} de 5`} className={`estrelas ${className}`} style={{ "--nota": nota } as CSSProperties} />
 );
 
-export function Campo({ rotulo, dica, ...input }: InputProps & { rotulo: string; dica?: string }) {
+export function Campo({ rotulo, dica, ...input }: InputProps & { rotulo: string; dica?: string; ref?: Ref<HTMLInputElement> }) {
   const id = useId();
   return (
     <div className="grid grid-cols-1 gap-1.5">
@@ -88,26 +89,52 @@ export function Texto({ rotulo, valor, aoMudar, linhas = 4, max }: { rotulo: str
   );
 }
 
-/** Um mês por vez, de `de` até `ate`. O dia fora disso, ou que `pode` recusa, aparece apagado e não aceita toque. */
-export function EscolheDia({ dia, aoMudar, de = "", ate = "9999", pode, rotulo }: {
-  dia: string; aoMudar: (dia: string) => void; de?: string; ate?: string; pode?: (dia: string) => boolean; rotulo: string;
+/** Um mês por vez, de `de` até `ate`. O título abre os anos e os meses, para ir longe sem passar mês a mês. O dia fora disso, ou que `pode` recusa, aparece apagado e não aceita toque. */
+export function EscolheDia({ dia, aoMudar, de = "", ate = "9999", pode, rotulo, nascimento }: {
+  dia: string; aoMudar: (dia: string) => void; de?: string; ate?: string; pode?: (dia: string) => boolean; rotulo: string; nascimento?: boolean;
 }) {
   const nome = useId();
   // O dia pode vir do endereço da página, escrito por qualquer um.
-  const [mes, setMes] = useState(() => (/^\d{4}-(0[1-9]|1[0-2])-/.test(dia) && dia >= de && dia <= ate ? dia : hoje()).slice(0, 7));
+  const [mes, setMes] = useState(() => (/^\d{4}-(0[1-9]|1[0-2])-/.test(dia) && dia >= de && dia <= ate ? dia : nascimento ? somaDias(hoje(), -30 * 365) : hoje()).slice(0, 7));
+  const [vista, setVista] = useState<"dias" | "meses" | "anos">(nascimento && !dia ? "anos" : "dias");
+  const titulo = useRef<HTMLButtonElement>(null);
   const [sentido, setSentido] = useState(0);
   const primeiro = `${mes}-01`;
   const seguinte = somaDias(primeiro, 31).slice(0, 7);
   const vazios = (diaDaSemana(primeiro) + 6) % 7; // a semana começa na segunda
   const seta = "grid size-11 place-items-center rounded-full hover:bg-tinta/10 disabled:opacity-30 disabled:hover:bg-transparent";
+  const ano = Number(mes.slice(0, 4));
+  const anos = ano - (ano % 20); // vinte por tela
+  const [antes, depois] = { dias: [somaDias(primeiro, -1).slice(0, 7), seguinte], meses: [`${ano - 1}-12`, `${ano + 1}-01`], anos: [`${anos - 1}-12`, `${anos + 20}-01`] }[vista];
+  const [min, max] = [de.slice(0, 7), ate.slice(0, 7)];
   const vai = (n: number, para: string) => (setSentido(n), setMes(para));
+  // O botão tocado some com a troca de vista: o foco vai para o título, para o teclado não se perder.
+  const abre = (v: typeof vista, para = mes) => (setSentido(0), setMes(para < min ? min : para > max ? max : para), setVista(v), titulo.current?.focus());
+  const opcao = (chave: string, nome: string, texto: string | number, livre: boolean, escolhido: boolean, aoTocar: () => void) => (
+    <button
+      key={chave} type="button" aria-label={nome} aria-pressed={escolhido} disabled={!livre} onClick={aoTocar}
+      className={`min-h-12 rounded-xl border font-titulo text-xl leading-none tracking-wide ${escolhido ? "border-tinta bg-tinta text-fundo" : "border-linha hover:border-tinta"} disabled:border-transparent disabled:text-tinta/35`}
+    >{texto}</button>
+  );
   return (
     <div>
       <div className="flex items-center justify-between">
-        <button type="button" className={seta} aria-label="Mês anterior" disabled={mes <= de.slice(0, 7)} onClick={() => vai(-1, somaDias(primeiro, -1).slice(0, 7))}><Icone nome="antes" className="size-5" /></button>
-        <p aria-live="polite" className="font-titulo text-2xl leading-none tracking-wide">{mesLongo(primeiro)} de {mes.slice(0, 4)}</p>
-        <button type="button" className={seta} aria-label="Próximo mês" disabled={mes >= ate.slice(0, 7)} onClick={() => vai(1, seguinte)}><Icone nome="depois" className="size-5" /></button>
+        <button type="button" className={seta} aria-label={vista === "dias" ? "Mês anterior" : vista === "meses" ? "Ano anterior" : "Anos anteriores"} disabled={antes < min} onClick={() => vai(-1, antes)}><Icone nome="antes" className="size-5" /></button>
+        <p aria-live="polite">
+          <button ref={titulo} type="button" onClick={() => abre(vista === "anos" ? "dias" : "anos")} title={vista === "anos" ? "Voltar aos dias" : "Escolher o ano"} className="flex min-h-11 items-center gap-1.5 rounded-full px-1 font-titulo text-2xl whitespace-nowrap leading-none tracking-wide hover:bg-tinta/10">
+            {vista === "dias" ? `${mesLongo(primeiro)} de ${ano}` : vista === "meses" ? ano : `${anos} a ${anos + 19}`}
+            <Icone nome="depois" className={`size-4 ${vista === "anos" ? "-rotate-90" : "rotate-90"}`} />
+          </button>
+        </p>
+        <button type="button" className={seta} aria-label={vista === "dias" ? "Próximo mês" : vista === "meses" ? "Próximo ano" : "Próximos anos"} disabled={depois > max} onClick={() => vai(1, depois)}><Icone nome="depois" className="size-5" /></button>
       </div>
+      {vista !== "dias" ? (
+        <m.div key={vista + (vista === "anos" ? anos : ano)} initial={{ opacity: 0, x: sentido * 16 }} animate={{ opacity: 1, x: 0 }} role="group" aria-label={vista === "anos" ? "Ano" : "Mês"} className={`mt-2 grid gap-2 ${vista === "anos" ? "grid-cols-4" : "grid-cols-3"}`}>
+          {vista === "anos"
+            ? Array.from({ length: 20 }, (_, i) => anos + i).map((a) => opcao(`${a}`, `${a}`, a, `${a}-12` >= min && `${a}-01` <= max, dia.startsWith(`${a}-`), () => abre("meses", `${a}${mes.slice(4)}`)))
+            : Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`).map((k) => opcao(k, mesLongo(`${k}-01`), mesLongo(`${k}-01`).slice(0, 3), k >= min && k <= max, dia.startsWith(k), () => abre("dias", k)))}
+        </m.div>
+      ) : (
       <m.div key={mes} initial={{ opacity: 0, x: sentido * 16 }} animate={{ opacity: 1, x: 0 }} role="radiogroup" aria-label={rotulo} className="mt-2 grid grid-cols-7 gap-1.5 sm:gap-2">
         {[0, 1, 2, 3, 4, 5, 6].map((i) => <span key={i} aria-hidden className="text-center text-sm text-cinza">{diaSemana(somaDias("2024-01-01", i))}</span>)}
         {Array.from({ length: Number(somaDias(`${seguinte}-01`, -1).slice(8)) }, (_, i) => {
@@ -125,6 +152,49 @@ export function EscolheDia({ dia, aoMudar, de = "", ate = "9999", pode, rotulo }
           );
         })}
       </m.div>
+      )}
+    </div>
+  );
+}
+
+/** Campo de data: aceita digitar, e o botão abre o nosso calendário. Fala "2000-12-31" com quem usa, e "" enquanto a data não está completa. */
+export function CampoData({ rotulo, dica, name, value, defaultValue = "", onValueChange, min, max, nascimento, ...input }: Omit<InputProps, "min" | "max"> & { rotulo: string; dica?: string; min?: string; max?: string; nascimento?: boolean }) {
+  const [texto, setTexto] = useState(() => mascaraData(value ?? defaultValue));
+  const [lugar, setLugar] = useState<CSSProperties>(); // só existe com o calendário aberto
+  const campo = useRef<HTMLInputElement>(null);
+  const cartao = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const dia = lerData(texto);
+  if (value !== undefined && value !== dia) setTexto(mascaraData(value)); // mudou por fora, como nos atalhos do Financeiro
+  const mudar = (t: string) => {
+    setTexto(t);
+    onValueChange?.(lerData(t));
+  };
+  useEffect(() => campo.current?.setCustomValidity(
+    !texto ? "" : !dia ? "Digite dia, mês e ano, como 31/12/2000." : min && dia < min ? `Escolha ${mascaraData(min)} ou depois.` : max && dia > max ? `Escolha ${mascaraData(max)} ou antes.` : "",
+  ));
+  const posiciona = () => {
+    const r = campo.current!.getBoundingClientRect();
+    const [largura, altura] = [Math.min(358, innerWidth - 24), 452];
+    setLugar({ width: largura, left: scrollX + Math.max(12, Math.min(r.left - 16, innerWidth - largura - 12)), top: scrollY + Math.max(8, Math.min(r.bottom + 10, innerHeight - altura)) });
+  };
+  return (
+    <div>
+      <Campo
+        {...input} ref={campo} rotulo={rotulo} dica={dica} inputMode="numeric" placeholder="dd/mm/aaaa" value={texto} onValueChange={(t) => mudar(mascaraData(t))}
+        trailing={<button type="button" popoverTarget={id} aria-label={`Abrir o calendário: ${rotulo}`} className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-tinta/10"><Icone nome="agenda" className="size-5" /></button>}
+      />
+      {name && <input type="hidden" name={name} value={dia} />}
+      <div
+        ref={cartao} id={id} popover="auto" role="dialog" aria-label={`Calendário: ${rotulo}`} style={lugar}
+        onBeforeToggle={(e) => e.newState === "open" && flushSync(posiciona)} onToggle={(e) => e.newState === "closed" && setLugar(undefined)}
+        // A seta do teclado também muda o dia e dispara um clique, com detail 0: quem fecha é o toque ou o Enter, que aqui não pode enviar o formulário.
+        onClick={(e) => e.detail > 0 && (e.target as Element).closest("label:has(:enabled)") && cartao.current!.hidePopover()}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as Element).closest("label") && (e.preventDefault(), cartao.current!.hidePopover())}
+        className="absolute inset-auto m-0 rounded-3xl border border-linha bg-chapa p-3 text-tinta shadow-2xl transition-opacity starting:opacity-0"
+      >
+        {lugar && <EscolheDia rotulo={rotulo} dia={dia} aoMudar={(d) => mudar(mascaraData(d))} de={min} ate={max} nascimento={nascimento} />}
+      </div>
     </div>
   );
 }
