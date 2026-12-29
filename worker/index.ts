@@ -187,6 +187,9 @@ function ficha(d: Record<string, unknown>) {
   return { nome, sobrenome, nascimento, telefone };
 }
 
+/** As mesmas regras do cadastro, antes de enviar o código: o erro aparece na tela em que dá para corrigir. */
+app.post("/api/ficha", async (c) => (ficha(await corpo(c)), c.json({ ok: true })));
+
 app.post("/api/cadastro", async (c) => {
   const d = await corpo(c);
   const { nome, sobrenome, nascimento, telefone } = ficha(d);

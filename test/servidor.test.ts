@@ -195,7 +195,7 @@ test("Google: só entra credencial dada a este site, com e-mail confirmado", asy
 });
 
 test("senha: criada com o código, trocada derruba os outros aparelhos, e errar demais bloqueia", async (t) => {
-  const { db, env, um, ler, visitante, pessoas: [dono, , , cliente] } = barbearia();
+  const { db, env, um, ontem, ler, visitante, pessoas: [dono, , , cliente] } = barbearia();
   let codigo = "";
   t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => ((codigo = JSON.parse(String(init.body)).subject.slice(0, 6)), new Response("{}")));
   const [senha, outra] = ["a".repeat(64), "b".repeat(64)];
@@ -203,6 +203,7 @@ test("senha: criada com o código, trocada derruba os outros aparelhos, e errar 
   const prova = async (email: string) => ({ email, pedido: (await ler(0, "/codigo", { email })).pedido as string, codigo });
 
   const ficha = { ...(await prova("novo@x.com")), nome: "Ana", sobrenome: "Lima", nascimento: "1990-05-10", telefone: "19999990000", aceite: true };
+  assert.deepEqual([await visitante("/ficha", ficha), await visitante("/ficha", { ...ficha, telefone: "123" }), await visitante("/ficha", { ...ficha, nascimento: `${ontem.slice(0, 4)}-01-01` })], [200, 400, 400]);
   assert.equal(await visitante("/cadastro", ficha), 400, "sem senha não cria conta");
   assert.equal(await visitante("/cadastro", { ...ficha, senha: "12345678" }), 400, "a senha digitada não pode chegar ao servidor");
   assert.equal(await visitante("/cadastro", { ...ficha, senha }), 201);
