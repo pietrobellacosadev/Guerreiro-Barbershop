@@ -175,8 +175,9 @@ export function CampoData({ rotulo, dica, name, value, defaultValue = "", onValu
   ));
   const posiciona = () => {
     const r = campo.current!.getBoundingClientRect();
-    const [largura, altura] = [Math.min(358, innerWidth - 24), 452];
-    setLugar({ width: largura, left: scrollX + Math.max(12, Math.min(r.left - 16, innerWidth - largura - 12)), top: scrollY + Math.max(8, Math.min(r.bottom + 10, innerHeight - altura)) });
+    // A largura fica com o CSS, para o calendário aberto continuar dentro da tela quando o celular gira.
+    const largura = "min(358px, 100vw - 24px)";
+    setLugar({ width: largura, left: `clamp(12px, ${r.left - 16}px, 100vw - 12px - ${largura})`, top: scrollY + Math.max(8, Math.min(r.bottom + 10, innerHeight - 452)) });
   };
   return (
     <div>
