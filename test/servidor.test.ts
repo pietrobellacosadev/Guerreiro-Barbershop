@@ -163,6 +163,39 @@ test("clientes: cada filtro acha só quem deve, e a ordem muda", async () => {
   assert.equal(await recepcao("/painel/clientes?visita=x"), 400);
 });
 
+test("Google: só entra credencial assinada por ele, para este site, com e-mail confirmado", async (t) => {
+  const { db, env, um, visitante, ler } = barbearia();
+  const cria = () => crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]) as Promise<CryptoKeyPair>;
+  const [certa, falsa] = [await cria(), await cria()];
+  t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [{ ...(await crypto.subtle.exportKey("jwk", certa.publicKey)), kid: "k", alg: "RS256" }] }));
+  t.mock.method(console, "error", () => {});
+  const b64 = (v: unknown) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
+  const credencial = async (dados: object, chave = certa) => {
+    const corpo = `${b64({ alg: "RS256", typ: "JWT", kid: "k" })}.${b64({ iss: "https://accounts.google.com", aud: "site", exp: Date.now() / 1000 + 60, email: "novo@gmail.com", email_verified: true, given_name: "Ana", family_name: "Lima", ...dados })}`;
+    return `${corpo}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", chave.privateKey, Buffer.from(corpo))).toString("base64url")}`;
+  };
+  const entra = async (dados: object, chave?: CryptoKeyPair) => visitante("/google", { credencial: await credencial(dados, chave) });
+
+  assert.equal(await entra({}), 403, "sem o ID do cliente fica desligado");
+  env.GOOGLE_CLIENTE = "site";
+  for (const errada of [{ aud: "outro-site" }, { iss: "https://golpe.com" }, { exp: 1 }, { email_verified: false }]) assert.equal(await entra(errada), 401, JSON.stringify(errada));
+  assert.equal(await entra({}, falsa), 401, "assinada por outra chave");
+  assert.equal(await visitante("/google", {}), 401);
+
+  assert.equal(await entra({ email: "C@x.com" }), 200);
+  assert.equal(await entra({ email: "d@x.com" }), 403, "painel com e-mail de fora do Google pede o código");
+  assert.equal(await entra({ email: "d@x.com", hd: "x.com" }), 200);
+  db.exec("UPDATE usuarios SET ativo = 0 WHERE id = 4");
+  assert.equal(await entra({ email: "c@x.com" }), 403);
+
+  const nova = await credencial({});
+  assert.deepEqual(await ler(0, "/google", { credencial: nova }), { cadastro: true, email: "novo@gmail.com", nome: "Ana", sobrenome: "Lima" });
+  const ficha = { nome: "Ana", sobrenome: "Lima", nascimento: "1990-05-10", telefone: "19999990000", aceite: true };
+  assert.equal(await visitante("/cadastro", { ...ficha, email: "d@x.com", credencial: await credencial({}, falsa) }), 401);
+  assert.equal(await visitante("/cadastro", { ...ficha, email: "vitima@x.com", credencial: nova }), 201);
+  assert.equal(um("SELECT group_concat(email) FROM usuarios WHERE id > 5"), "novo@gmail.com", "vale o e-mail do Google, não o que a tela mandar");
+});
+
 test("e-mails do dia: os clientes param em 75, a equipe ainda entra, e depois de uma hora o e-mail some", async (t) => {
   const { db, env, um, pessoas: [, , , cliente] } = barbearia();
   t.mock.method(globalThis, "fetch", async () => new Response("{}"));

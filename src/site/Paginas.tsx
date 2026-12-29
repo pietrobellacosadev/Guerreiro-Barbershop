@@ -239,6 +239,7 @@ export function Privacidade() {
       <ul className="-mt-3 grid list-disc gap-2 pl-5">
         <li>A Cloudflare hospeda o site e o banco de dados, recebe o endereço de internet de cada visita{loja.antirrobo && " e confere, no acesso, se é mesmo uma pessoa"}.</li>
         <li>O código de acesso é enviado pelo Resend, que recebe o seu endereço de e-mail.</li>
+        {loja.google && <li>O botão "Continuar com o Google" vem do próprio Google, que recebe o endereço de internet do aparelho quando a tela de entrada é aberta. Se você usar, ele nos informa seu nome e seu e-mail. A sua senha nunca chega aqui.</li>}
         {loja.avisos && <li>O lembrete passa pelo serviço de notificações do seu navegador, como Google ou Apple. Eles sabem que chegou um aviso, mas não o que ele diz.</li>}
         <li>O mapa da página inicial é do Google, e alguns vídeos são do YouTube. Eles recebem o endereço de internet do aparelho quando a página é aberta.</li>
       </ul>

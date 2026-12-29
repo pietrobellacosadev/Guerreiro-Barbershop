@@ -13,6 +13,7 @@ export type App = {
     DB: D1Database; ASSETS: Fetcher;
     REMETENTE: string; RESEND_SEGREDO?: string;
     TURNSTILE_CHAVE: string; TURNSTILE_SEGREDO?: string;
+    GOOGLE_CLIENTE: string;
     AVISOS_CHAVE: string; AVISOS_SEGREDO?: string;
   };
   Variables: { usuario: Usuario | null };

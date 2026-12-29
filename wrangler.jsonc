@@ -21,6 +21,7 @@
   "vars": {
     "REMETENTE": "Guerreiro Barbershop <onboarding@resend.dev>", // quem assina o código de acesso. Este é o endereço de teste do Resend; no site de verdade, use um do domínio confirmado nele
     "TURNSTILE_CHAVE": "0x4AAAAAAG_jws6jS7S8IVtB", // vazio desliga a verificação antirrobô
+    "GOOGLE_CLIENTE": "", // o "ID do cliente" criado no Google Cloud, que termina em .apps.googleusercontent.com; vazio esconde o botão do Google
     "AVISOS_CHAVE": "BF8fLjL4TG-zl99zQFh0Q9u1X8UMJvXuTW2KkGnAaESQLyADB1Eq5iomL9FPmMmeu8Km9Qc8rzaewIZyBtbhHIU" // `npm run chaves`; vazio desliga o lembrete
   }
 }

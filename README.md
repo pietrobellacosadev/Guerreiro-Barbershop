@@ -61,7 +61,7 @@ Cada barbearia tem a própria publicação e o próprio banco de dados. O projet
 | Telas | React 19, TypeScript, Tailwind CSS 4, React Router, Glisse, Motion e ECharts |
 | Servidor | Hono, em um Cloudflare Worker |
 | Banco de dados | Cloudflare D1 (SQLite) |
-| E-mail | Resend, para o código de acesso |
+| Entrada | Conta do Google ou código por e-mail, enviado pelo Resend |
 | Antirrobô | Cloudflare Turnstile |
 | Lembretes | Notificações do navegador (Web Push), enviadas por uma tarefa a cada 15 minutos |
 
@@ -71,6 +71,7 @@ flowchart LR
     W --> S[Telas em React]
     W --> D[(Banco D1)]
     W --> R[Resend: código por e-mail]
+    W --> G[Google: entrada com a conta]
     W --> T[Turnstile: antirrobô]
     C[Tarefa a cada 15 minutos] --> W
     W --> N[Notificação de lembrete]
@@ -163,7 +164,7 @@ As configurações públicas ficam em `wrangler.jsonc`. Os segredos ficam só na
 | `AVISOS_SEGREDO` | Assinar as notificações de lembrete |
 
 > [!IMPORTANT]
-> Sem um domínio confirmado no Resend, só o e-mail dono da conta recebe o código. Para atender clientes de verdade, confirme o domínio e atualize o `REMETENTE`.
+> O botão do Google só aparece com `GOOGLE_CLIENTE` preenchido em `wrangler.jsonc`. Sem um domínio confirmado no Resend, só o e-mail dono da conta recebe o código. Para atender clientes de verdade, confirme o domínio e atualize o `REMETENTE`.
 
 ## Segurança
 

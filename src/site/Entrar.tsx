@@ -6,6 +6,7 @@ import { corrigeEmail } from "../../compartilhado/regras.ts";
 import { api, type Conta, hoje, telefone, useGlobal } from "../comum/api.ts";
 import { Campo, Erro, Icone, useAcao } from "../comum/ui.tsx";
 import { useAntirrobo } from "./antirrobo.ts";
+import { BotaoGoogle } from "./BotaoGoogle.tsx";
 import { aperto, Fachada, surge } from "./Inicio.tsx";
 
 const DEMO = [["Cliente", "cliente", "pessoa"], ["Barbeiro", "barbeiro", "agenda"], ["Recepção", "recepcao", "pessoas"], ["Dono", "dono", "grafico"]] as const;
@@ -47,6 +48,7 @@ export function Entrar() {
   const [email, setEmail] = useState(salvo?.email ?? "");
   const [pedido, setPedido] = useState(salvo?.pedido ?? "");
   const [codigo, setCodigo] = useState("");
+  const [credencial, setCredencial] = useState(""); // de quem veio pelo Google: faz o papel do código no cadastro
   const [teste, setTeste] = useState(salvo?.codigo ?? "");
   const [aceite, setAceite] = useState(false);
   const [duvida, setDuvida] = useState(""); // o e-mail que parece digitado errado, até a pessoa responder
@@ -76,6 +78,15 @@ export function Entrar() {
       if ((await api<{ cadastro: boolean }>("/entrar", { email, pedido, codigo: digitos })).cadastro) setEtapa("cadastro");
       else await entrou();
     });
+  const comGoogle = (credencial: string) =>
+    acao.executar(async () => {
+      const r = await api<{ cadastro: boolean; email: string; nome: string; sobrenome: string }>("/google", { credencial });
+      if (!r.cadastro) return entrou();
+      setCredencial(credencial);
+      setEmail(r.email);
+      setDigitado({ nome: r.nome, sobrenome: r.sobrenome });
+      setEtapa("cadastro");
+    });
   const digitar = (v: string) => {
     if (acao.ocupado && codigo.length === 6) return; // corrigir no meio da conferência deixaria o erro da primeira na tela seguinte
     const digitos = v.replace(/\D/g, "").slice(0, 6);
@@ -88,7 +99,7 @@ export function Entrar() {
     if (etapa === "email") return corrigeEmail(email) ? setDuvida(email) : pedirCodigo(); // Enter de novo não vale como "está certo"
     if (etapa === "codigo") return conferir(codigo);
     const ficha = Object.fromEntries(new FormData(e.currentTarget));
-    acao.executar(async () => (await api("/cadastro", { ...ficha, email, pedido, codigo, aceite }), await entrou()));
+    acao.executar(async () => (await api("/cadastro", { ...ficha, ...(credencial ? { credencial } : { email, pedido, codigo }), aceite }), await entrou()));
   };
   /** Só na demonstração deste computador, onde o servidor devolve o código em vez de mandar por e-mail. */
   const entrarComo = (quem: string) =>
@@ -112,6 +123,13 @@ export function Entrar() {
           <>
             <h1 className="text-5xl leading-none sm:text-6xl">Entre para {motivo}</h1>
             <p className="text-balance text-cinza">Com a sua conta, a barbearia sabe quem vem e você acompanha tudo por aqui. Primeira vez? Crie a sua, sem senha.</p>
+            {loja.google && (
+              <>
+                <BotaoGoogle aoEntrar={comGoogle} />
+                <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
+              </>
+            )}
+            <Erro>{acao.erro}</Erro>
             <div className="grid gap-3">
               <Button type="button" variant="filled" size="lg" className="min-h-12" onClick={() => (setNova(false), setEtapa("email"))}>Já tenho conta</Button>
               <Button type="button" size="lg" className="min-h-12" onClick={() => (setNova(true), setEtapa("email"))}>Criar conta</Button>
@@ -123,7 +141,13 @@ export function Entrar() {
           <>
             <h1 className="text-5xl leading-none sm:text-6xl">{nova === undefined ? "Entrar ou criar conta" : nova ? "Criar conta" : "Entrar"}</h1>
             {state?.acabou && <p role="alert" className="rounded-xl border border-linha bg-tinta/5 px-3 py-2 text-sm">Seu acesso terminou. Entre de novo.</p>}
-            <p className="text-balance text-cinza">{nova ? "Primeiro, confirme seu e-mail com um código. Depois é só completar seus dados." : "Digite seu e-mail e enviamos um código. Não precisa de senha."}</p>
+            <p className="text-balance text-cinza">{nova ? "Primeiro, confirme seu e-mail com um código. Depois é só completar seus dados." : nova === undefined && loja.google ? "Use sua conta do Google ou receba um código no seu e-mail. Não precisa de senha." : "Digite seu e-mail e enviamos um código. Não precisa de senha."}</p>
+            {inicio === "email" && loja.google && (
+              <>
+                <BotaoGoogle aoEntrar={comGoogle} />
+                <p className="flex items-center gap-3 text-sm text-cinza before:h-px before:flex-1 before:bg-linha after:h-px after:flex-1 after:bg-linha">ou com seu e-mail</p>
+              </>
+            )}
             <Campo className="max-w-none!" rotulo="E-mail" type="email" autoComplete="email" required autoFocus={nova !== undefined} value={email} onValueChange={setEmail} />
             <Erro>{acao.erro}</Erro>
             {duvida && duvida === email ? (
@@ -172,7 +196,7 @@ export function Entrar() {
         {etapa === "cadastro" && (
           <>
             <h1 className="text-5xl leading-none sm:text-6xl">Falta pouco</h1>
-            <p className="text-cinza">E-mail confirmado. Complete seus dados para a barbearia saber quem vem.</p>
+            <p className="text-cinza wrap-anywhere"><strong className="text-tinta">{email}</strong> confirmado. Complete seus dados para a barbearia saber quem vem.</p>
             <CamposDaFicha digitado={digitado} />
             <label className="flex items-start gap-3 text-sm">
               <Checkbox required checked={aceite} onCheckedChange={setAceite} />
@@ -180,7 +204,7 @@ export function Entrar() {
             </label>
             <Erro>{acao.erro}</Erro>
             <Button type="submit" variant="filled" size="lg" className="min-h-12" loading={acao.ocupado}>Criar conta</Button>
-            <p className="text-sm"><button type="button" className={LINK} disabled={acao.ocupado} onClick={(e) => (setDigitado(Object.fromEntries(new FormData(e.currentTarget.form!)) as Partial<Conta>), pedirCodigo())}>Enviar outro código</button></p>
+            <p className="text-sm">{credencial ? <button type="button" className={LINK} disabled={acao.ocupado} onClick={() => (acao.setErro(""), setCredencial(""), setEmail(""), setDigitado(undefined), setEtapa(inicio))}>Usar outra conta</button> : <button type="button" className={LINK} disabled={acao.ocupado} onClick={(e) => (setDigitado(Object.fromEntries(new FormData(e.currentTarget.form!)) as Partial<Conta>), pedirCodigo())}>Enviar outro código</button>}</p>
           </>
         )}
         <div ref={desafio} className="empty:hidden" />

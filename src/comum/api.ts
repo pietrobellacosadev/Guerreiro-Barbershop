@@ -65,7 +65,7 @@ export type Loja = {
   nome: string; slogan: string; sobre: string; endereco: string; whatsapp: string; instagram: string; google_url: string; pontos_visita: number; caixa: number; comissao: number; demo: number;
   razao_social: string; cnpj: string; email: string;
   /** Chaves públicas dos serviços. Vazias, o recurso fica desligado. */
-  antirrobo: string; avisos: string;
+  antirrobo: string; avisos: string; google: string;
   barbeiros: Barbeiro[]; servicos: Servico[]; funcionamento: { dia_semana: number; abre: string; fecha: string }[];
 };
 export type Conta = { id: number; papel: "cliente" | "barbeiro" | "recepcao" | "dono"; nome: string; sobrenome: string; nascimento: string; telefone: string; email: string; barbeiro_id: number | null };

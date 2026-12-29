@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
+import { verifyWithJwks } from "hono/jwt";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { agendar, disponibilidade } from "./agenda.ts";
@@ -96,17 +97,45 @@ async function confereCodigo(c: Context<App>, email: string, d: Record<string, u
 // Invalida sem apagar: as linhas das últimas 24 horas são a contagem do limite.
 const gastaCodigo = (c: Context<App>, email: string) => c.env.DB.prepare("UPDATE codigos SET tentativas = 5 WHERE email = ?").bind(email).run();
 
+/** A credencial que o Google assina prova o e-mail, como o código. Vale 1 hora e serve também para terminar o cadastro. */
+async function confereGoogle(c: Context<App>, credencial: unknown) {
+  if (!c.env.GOOGLE_CLIENTE) falha(403, "A entrada com o Google está desligada.");
+  const g = await verifyWithJwks(String(credencial ?? ""), {
+    jwks_uri: "https://www.googleapis.com/oauth2/v3/certs", allowedAlgorithms: ["RS256"],
+    // iat desligado: um relógio alguns segundos atrasado recusaria a pessoa; o prazo (exp) continua conferido
+    verification: { aud: c.env.GOOGLE_CLIENTE, iss: /^(https:\/\/)?accounts\.google\.com$/, iat: false },
+  }).catch((e) => void console.error("Google", e.name));
+  if (g?.email_verified !== true) falha(401, "Não deu para confirmar sua conta do Google. Tente de novo.");
+  const email = emailValido(g.email);
+  return { email, nome: String(g.given_name ?? ""), sobrenome: String(g.family_name ?? ""), donoGoogle: email.endsWith("@gmail.com") || !!g.hd };
+}
+
+const acha = async (c: Context<App>, email: string) => {
+  const u = await c.env.DB.prepare("SELECT id, ativo, papel FROM usuarios WHERE email = ?").bind(email).first<{ id: number; ativo: number; papel: Papel }>();
+  if (u && !u.ativo) falha(403, "Este acesso foi desativado. Fale com a barbearia.");
+  return u;
+};
+
+app.post("/api/google", async (c) => {
+  const { donoGoogle, ...pessoa } = await confereGoogle(c, (await corpo(c)).credencial);
+  const u = await acha(c, pessoa.email);
+  if (!u) return c.json({ cadastro: true, ...pessoa });
+  // Fora do Gmail, o Google conferiu o e-mail só no dia em que a conta dele foi criada: para o painel, isso é pouco.
+  if (u.papel !== "cliente" && !donoGoogle) falha(403, "Para entrar no painel com esse e-mail, use o código.");
+  await abreSessao(c, u.id, u.papel);
+  return c.json({ cadastro: false });
+});
+
 app.post("/api/entrar", async (c) => {
   const d = await corpo(c);
   const email = emailValido(d.email);
   await confereCodigo(c, email, d);
-  const u = await c.env.DB.prepare("SELECT id, ativo, papel FROM usuarios WHERE email = ?").bind(email).first<{ id: number; ativo: number; papel: Papel }>();
+  const u = await acha(c, email);
   if (!u) {
     // E-mail verificado, falta completar os dados: o código ganha novo prazo para a pessoa preencher a ficha.
     await c.env.DB.prepare("UPDATE codigos SET tentativas = 0, criado_em = ? WHERE pedido = ?").bind(Date.now(), String(d.pedido)).run();
     return c.json({ cadastro: true });
   }
-  if (!u.ativo) falha(403, "Este acesso foi desativado. Fale com a barbearia.");
   await gastaCodigo(c, email);
   await abreSessao(c, u.id, u.papel);
   return c.json({ cadastro: false });
@@ -126,10 +155,10 @@ function ficha(d: Record<string, unknown>) {
 
 app.post("/api/cadastro", async (c) => {
   const d = await corpo(c);
-  const email = emailValido(d.email);
   const { nome, sobrenome, nascimento, telefone } = ficha(d);
   if (d.aceite !== true) falha(400, "Aceite a política de privacidade para criar a conta.");
-  await confereCodigo(c, email, d);
+  const email = d.credencial ? (await confereGoogle(c, d.credencial)).email : emailValido(d.email);
+  if (!d.credencial) await confereCodigo(c, email, d);
   const novo = await c.env.DB.prepare(
     `INSERT INTO usuarios (papel, nome, sobrenome, nascimento, telefone, email, criado_em)
      VALUES ('cliente', ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING RETURNING id`,
@@ -188,6 +217,7 @@ app.get("/api/loja", async (c) => {
   return c.json({
     ...loja.results[0],
     antirrobo: c.env.TURNSTILE_CHAVE,
+    google: c.env.GOOGLE_CLIENTE,
     avisos: c.env.AVISOS_SEGREDO ? c.env.AVISOS_CHAVE : "",
     barbeiros: barbeiros.results.map((b) => ({
       ...b,
