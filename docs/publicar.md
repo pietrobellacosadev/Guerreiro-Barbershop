@@ -12,7 +12,7 @@ Passo a passo da primeira publicação, das atualizações e da cópia do banco.
 1. Em console.cloud.google.com, crie um projeto e abra "Google Auth Platform". Preencha o nome da barbearia e o e-mail de contato, e escolha o público "Externo".
 2. Em "Clientes", crie um cliente do tipo "Aplicativo da Web". Em "Origens JavaScript autorizadas", ponha o endereço do site com `https://` e sem barra no fim. Para testar neste computador, ponha também `http://localhost` e `http://localhost:5173`. Deixe os "URIs de redirecionamento" em branco.
 3. Copie o "ID do cliente" para `GOOGLE_CLIENTE`, em `wrangler.jsonc`. Ele é público. A "chave secreta" que o Google mostra não é usada: não guarde em lugar nenhum.
-4. Em "Público-alvo", publique o aplicativo. Enquanto ele estiver "Em teste", só entram os e-mails que você listar ali.
+4. Em "Branding", preencha a página inicial e a política de privacidade (`/privacidade`) e salve. Não ponha logo: ela obriga a passar pela análise do Google. Depois, em "Público-alvo", publique o aplicativo. Enquanto ele estiver "Em teste", só entram os e-mails que você listar ali.
 5. Trocou o endereço do site? Acrescente o novo no passo 2, ou o botão para de funcionar.
 
 **B. O site.** Faça primeiro um teste, na sua conta e com os seus e-mails.
